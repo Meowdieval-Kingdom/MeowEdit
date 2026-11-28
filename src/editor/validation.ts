@@ -77,7 +77,8 @@ export function validateDialogue(record: DialogueRecord): ValidationIssue[] {
     for (const speaker of node.speakers) {
       for (const message of validatePerformanceFields({
         face: speaker.defaultFace, anim: undefined,
-        idleAnim: speaker.defaultIdleAnim, speed: speaker.defaultSpeed
+        idleAnim: speaker.defaultIdleAnim, speed: speaker.defaultSpeed,
+        animSpeed: speaker.defaultAnimSpeed
       })) issues.push({ level: "error", message: `Speaker "${speaker.id}": ${message}`, target: node.id });
     }
     for (const segment of node.segments) {
@@ -115,7 +116,8 @@ export function validateQuest(
 
   for (const message of validatePerformanceFields({
     face: quest.speakerFace, anim: undefined,
-    idleAnim: quest.speakerIdleAnim, speed: quest.speakerSpeed
+    idleAnim: quest.speakerIdleAnim, speed: quest.speakerSpeed,
+    animSpeed: quest.speakerAnimSpeed
   })) issues.push({ level: "error", message: `Quest speaker: ${message}` });
 
   if (!nonEmpty(quest.id)) issues.push({ level: "error", message: "Quest ID is required." });

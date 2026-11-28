@@ -95,14 +95,16 @@ export function draftToWorkspace(
               side: speaker.side === "right" ? "right" as const : "left" as const, mood: speaker.mood,
               ...(speedFromDoc(speaker.defaultSpeed) ? { defaultSpeed: speedFromDoc(speaker.defaultSpeed) } : {}),
               ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
-              ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {})
+              ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
+              ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {})
             })),
             segments: node.segments.map(segment => ({
               speakerIds: [...segment.speakerIds], text: text(segment.text),
               ...(speedFromDoc(segment.speed) ? { speed: speedFromDoc(segment.speed) } : {}),
               ...(segment.face ? { face: segment.face } : {}),
               ...(segment.anim ? { anim: segment.anim } : {}),
-              ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {})
+              ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
+              ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {})
             })),
             actions: implicit ? [] : node.actions.map(action => {
               const decision = decisionOf(action.meowEdit?.decision);
@@ -134,7 +136,8 @@ export function draftToWorkspace(
       rewardAmount: doc.rewardAmount ?? 0, rewardContentId: ref(doc.rewardContentId),
       ...(speedFromDoc(doc.speakerSpeed) ? { speakerSpeed: speedFromDoc(doc.speakerSpeed) } : {}),
       ...(doc.speakerFace ? { speakerFace: doc.speakerFace } : {}),
-      ...(doc.speakerIdleAnim ? { speakerIdleAnim: doc.speakerIdleAnim } : {})
+      ...(doc.speakerIdleAnim ? { speakerIdleAnim: doc.speakerIdleAnim } : {}),
+      ...(doc.speakerAnimSpeed ? { speakerAnimSpeed: doc.speakerAnimSpeed } : {})
     };
     return {
       key: doc.id, idAuto: true, definition,
@@ -313,14 +316,16 @@ export function workspaceToDraft(
           side: speaker.side === "right" ? "right" : "left", mood: speaker.mood,
           ...(speedToDoc(speaker.defaultSpeed) ? { defaultSpeed: speedToDoc(speaker.defaultSpeed) } : {}),
           ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
-          ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {})
+          ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
+          ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {})
         })),
         segments: node.segments.map(segment => ({
           speakerIds: [...segment.speakerIds], text: localized(segment.text),
           ...(speedToDoc(segment.speed) ? { speed: speedToDoc(segment.speed) } : {}),
           ...(segment.face ? { face: segment.face } : {}),
           ...(segment.anim ? { anim: segment.anim } : {}),
-          ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {})
+          ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
+          ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {})
         })),
         actions
       };
@@ -358,6 +363,7 @@ export function workspaceToDraft(
       ...(speedToDoc(definition.speakerSpeed) ? { speakerSpeed: speedToDoc(definition.speakerSpeed) } : {}),
       ...(definition.speakerFace ? { speakerFace: definition.speakerFace } : {}),
       ...(definition.speakerIdleAnim ? { speakerIdleAnim: definition.speakerIdleAnim } : {}),
+      ...(definition.speakerAnimSpeed ? { speakerAnimSpeed: definition.speakerAnimSpeed } : {}),
       meowEdit: {
         schemaVersion: 2,
         dialogueLinks: {

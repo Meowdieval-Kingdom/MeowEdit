@@ -5,7 +5,7 @@ export const IDLE_ANIMATIONS: readonly string[] = catalog.idleAnimations;
 export const SPEED_PRESETS: readonly { name: string; multiplier: number }[] = catalog.speedPresets;
 export const FACE_MOODS: readonly string[] = ["Normal", "Cute", "Sleeping", "Hurt", "Confused", "Mad"];
 
-export type DialogueTagKind = "anim" | "idleanim" | "face" | "speed";
+export type DialogueTagKind = "anim" | "idleanim" | "face" | "speed" | "animspeed";
 
 export interface DialogueTag {
   kind: DialogueTagKind;
@@ -14,7 +14,7 @@ export interface DialogueTag {
   index: number;
 }
 
-const TAG_PATTERN = /\[(anim|idleanim|face|speed)=([^\]]+)\]/g;
+const TAG_PATTERN = /\[(anim|idleanim|face|speed|animspeed)=([^\]]+)\]/g;
 
 /** Strips performance tags and returns clean visible text plus reveal positions. */
 export function parseDialogueTags(text: string): { clean: string; tags: DialogueTag[] } {
@@ -51,6 +51,8 @@ export function validateDialogueTags(text: string): string[] {
     if (tag.kind === "speed" && !SPEED_PRESETS.some(preset => preset.name === name)
       && !(Number.isFinite(Number(name)) && Number(name) > 0))
       issues.push(`Unknown speed "${name}". Use ${SPEED_PRESETS.map(preset => preset.name).join(", ")} or a number.`);
+    if (tag.kind === "animspeed" && !(Number.isFinite(Number(name)) && Number(name) > 0))
+      issues.push(`Invalid animation speed "${name}". Use a positive multiplier such as 0.8 or 2.`);
   }
   return issues;
 }
@@ -59,6 +61,7 @@ export function validateDialogueTags(text: string): string[] {
 export function validatePerformanceFields(segment: {
   face?: string; anim?: string; idleAnim?: string;
   speed?: { preset?: string; charactersPerSecond?: number };
+  animSpeed?: number;
 }): string[] {
   const issues: string[] = [];
   if (segment.face && !FACE_MOODS.includes(segment.face)) issues.push(`Unknown face "${segment.face}".`);
@@ -69,5 +72,7 @@ export function validatePerformanceFields(segment: {
   if (segment.speed?.charactersPerSecond !== undefined && segment.speed.charactersPerSecond !== 0
     && segment.speed.charactersPerSecond < 0)
     issues.push("Characters per second must not be negative.");
+  if (segment.animSpeed !== undefined && segment.animSpeed !== 0 && segment.animSpeed < 0)
+    issues.push("Animation speed must not be negative.");
   return issues;
 }

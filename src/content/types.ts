@@ -120,6 +120,7 @@ export interface QuestDocument {
   speakerSpeed?: DialogueSpeedSetting;
   speakerFace?: string;
   speakerIdleAnim?: string;
+  speakerAnimSpeed?: number;
   meowEdit: MeowEditQuestExtension;
 }
 
@@ -265,6 +266,8 @@ export interface DialogueSpeaker {
   defaultSpeed?: DialogueSpeedSetting;
   defaultFace?: string;
   defaultIdleAnim?: string;
+  /** Animator playback multiplier applied to animations triggered for this narrator (1 = normal). */
+  defaultAnimSpeed?: number;
 }
 
 export interface DialogueSegment {
@@ -274,6 +277,8 @@ export interface DialogueSegment {
   face?: string;
   anim?: string;
   idleAnim?: string;
+  /** Animator playback multiplier applied to animations triggered from this line (1 = normal). */
+  animSpeed?: number;
 }
 
 export interface DialogueAction {

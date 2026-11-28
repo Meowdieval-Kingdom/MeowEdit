@@ -438,7 +438,7 @@ function speedControls(prefix: string, speed?: { preset?: string; charactersPerS
 
 function performanceControls(
   prefix: string,
-  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string },
+  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number },
   options: { speed?: boolean; face?: boolean; anim?: boolean; idle?: boolean }
 ): string {
   return (options.speed ? speedControls(prefix + ".speed", value.speed) : "") +
@@ -447,7 +447,9 @@ function performanceControls(
     (options.anim ? selectField("One-shot animation", prefix + ".anim", value.anim ?? "",
       [["", "None"], ...ONE_SHOT_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
     (options.idle ? selectField("Idle animation", prefix + ".idleAnim", value.idleAnim ?? "",
-      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "");
+      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
+    inputField("Animation speed ×", prefix + ".animSpeed", value.animSpeed ?? "",
+      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" });
 }
 
 function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): string {
@@ -455,7 +457,9 @@ function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): str
     selectField("Face", prefix + ".defaultFace", speaker.defaultFace ?? "",
       [["", "Inherit"], ...FACE_MOODS.map(mood => [mood, mood] as [string, string])], "", true) +
     selectField("Idle animation", prefix + ".defaultIdleAnim", speaker.defaultIdleAnim ?? "",
-      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true);
+      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
+    inputField("Animation speed ×", prefix + ".defaultAnimSpeed", speaker.defaultAnimSpeed ?? "",
+      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" });
 }
 
 function renderSegment(
@@ -487,8 +491,8 @@ function renderSegment(
     performanceControls("nodes." + nodeIndex + ".segments." + segmentIndex, segment,
       { speed: true, face: true, anim: true, idle: true }) +
     '<p class="field-hint help-copy">Tags work mid-line too: <code>[face=Cute]</code>, ' +
-    '<code>[anim=Win]</code>, <code>[idleanim=IdleVariant1]</code>, <code>[speed=fast]</code> or ' +
-    '<code>[speed=45]</code>. They are removed from the spoken text by the game.</p>' +
+    '<code>[anim=Win]</code>, <code>[idleanim=IdleVariant1]</code>, <code>[speed=fast]</code>, ' +
+    '<code>[speed=45]</code> or <code>[animspeed=0.8]</code>. They are removed from the spoken text by the game.</p>' +
     '</details></div>';
 }
 
@@ -878,7 +882,7 @@ function renderGuidedDialogueEditor(
         '<details class="performance-details"><summary>Performance for this line</summary>' +
         performanceControls("nodes." + nodeIndex + ".segments." + index, segment,
           { speed: true, face: true, anim: true, idle: true }) +
-        '<p class="field-hint help-copy">For mid-line timing use tags: [face=Cute], [anim=Win], [idleanim=Idle], [speed=fast].</p>' +
+        '<p class="field-hint help-copy">For mid-line timing use tags: [face=Cute], [anim=Win], [idleanim=Idle], [speed=fast], [animspeed=0.8].</p>' +
         '</details></div>';
     }).join("");
     screen = '<div class="guided-intro help-copy"><p>Each line appears on its own with a Continue button between lines. Keep lines by the same narrator here; make a new moment when the speaker changes.</p></div>' +
@@ -2044,6 +2048,8 @@ function renderGuidedQuestEditor(
         [["", "Inherit"], ...FACE_MOODS.map(mood => [mood, mood] as [string, string])], "", true) +
       selectField("Idle animation", "definition.speakerIdleAnim", quest.speakerIdleAnim ?? "",
         [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
+      inputField("Animation speed ×", "definition.speakerAnimSpeed", quest.speakerAnimSpeed ?? "",
+        { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
       '<p class="field-hint help-copy">Applied to dialogue generated for this quest.</p>' +
       '</details>';
   } else if (step === 3) {

@@ -218,6 +218,7 @@
         "speakerSpeed": { "$ref": "#/$defs/dialogueSpeedSetting" },
         "speakerFace": { "type": "string" },
         "speakerIdleAnim": { "type": "string" },
+        "speakerAnimSpeed": { "type": "number", "exclusiveMinimum": 0 },
         "meowEdit": { "$ref": "#/$defs/meowEditQuestExtension" }
       }
     },
@@ -408,7 +409,8 @@
         "mood": { "type": "string" },
         "defaultSpeed": { "$ref": "#/$defs/dialogueSpeedSetting" },
         "defaultFace": { "type": "string" },
-        "defaultIdleAnim": { "type": "string" }
+        "defaultIdleAnim": { "type": "string" },
+        "defaultAnimSpeed": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "dialogueSpeedSetting": {
@@ -430,7 +432,8 @@
         "speed": { "$ref": "#/$defs/dialogueSpeedSetting" },
         "face": { "type": "string" },
         "anim": { "type": "string" },
-        "idleAnim": { "type": "string" }
+        "idleAnim": { "type": "string" },
+        "animSpeed": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "dialogueDecision": {

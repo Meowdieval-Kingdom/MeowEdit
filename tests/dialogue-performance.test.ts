@@ -23,7 +23,7 @@ describe("dialogue performance", () => {
   });
 
   it("validates tag names against the Kingdom animation catalog and face enum", () => {
-    expect(validateDialogueTags("[anim=Win][idleanim=IdleVariant2][face=Mad][speed=fast]")).toEqual([]);
+    expect(validateDialogueTags("[anim=Win][idleanim=IdleVariant2][face=Mad][speed=fast][animspeed=0.8]")).toEqual([]);
     expect(validateDialogueTags("[anim=celebrate1]")).toEqual([
       'Unknown animation "celebrate1". Use Attack, Ability, Win.'
     ]);
@@ -31,6 +31,9 @@ describe("dialogue performance", () => {
       'Unknown face "happy". Use Normal, Cute, Sleeping, Hurt, Confused, Mad.'
     ]);
     expect(validatePerformanceFields({ anim: "Nope", idleAnim: "Nope", face: "Nope" })).toHaveLength(3);
+    expect(validateDialogueTags("[animspeed=zero]")).toEqual([
+      'Invalid animation speed "zero". Use a positive multiplier such as 0.8 or 2.'
+    ]);
   });
 
   it("reports invalid performance tags through dialogue validation", () => {
@@ -46,12 +49,14 @@ describe("dialogue performance", () => {
     node.speakers[0].defaultSpeed = { preset: "fast" };
     node.speakers[0].defaultFace = "Cute";
     node.speakers[0].defaultIdleAnim = "IdleVariant1";
+    node.speakers[0].defaultAnimSpeed = 0.4;
     node.segments[0] = {
       ...node.segments[0],
       speed: { charactersPerSecond: 45 },
       face: "Mad",
       anim: "Win",
-      idleAnim: "Walk"
+      idleAnim: "Walk",
+      animSpeed: 1.5
     };
     draft.quests[0].speakerSpeed = { preset: "slow" };
     draft.quests[0].speakerFace = "Sleeping";
@@ -65,10 +70,12 @@ describe("dialogue performance", () => {
     expect(outNode.speakers[0].defaultSpeed).toEqual({ preset: "fast" });
     expect(outNode.speakers[0].defaultFace).toBe("Cute");
     expect(outNode.speakers[0].defaultIdleAnim).toBe("IdleVariant1");
+    expect(outNode.speakers[0].defaultAnimSpeed).toBe(0.4);
     expect(outNode.segments[0].speed).toEqual({ charactersPerSecond: 45 });
     expect(outNode.segments[0].face).toBe("Mad");
     expect(outNode.segments[0].anim).toBe("Win");
     expect(outNode.segments[0].idleAnim).toBe("Walk");
+    expect(outNode.segments[0].animSpeed).toBe(1.5);
     expect(target.quests[0].speakerSpeed).toEqual({ preset: "slow" });
     expect(target.quests[0].speakerFace).toBe("Sleeping");
     expect(target.quests[0].speakerIdleAnim).toBe("Idle");
@@ -85,6 +92,7 @@ describe("dialogue performance", () => {
     expect(html).toContain('data-bind="nodes.0.speakers.0.defaultSpeed.preset"');
     expect(html).toContain('data-bind="nodes.0.speakers.0.defaultIdleAnim"');
     expect(html).toContain('data-bind="nodes.0.segments.0.anim"');
+    expect(html).toContain('data-bind="nodes.0.segments.0.animSpeed"');
     expect(html).toContain("[anim=Win]");
   });
 });

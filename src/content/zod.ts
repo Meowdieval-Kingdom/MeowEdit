@@ -145,6 +145,7 @@ export const questDocumentSchema = z.object({
   speakerSpeed: dialogueSpeedSettingSchema.optional(),
   speakerFace: z.string().optional(),
   speakerIdleAnim: z.string().optional(),
+  speakerAnimSpeed: z.number().positive().optional(),
   meowEdit: meowEditQuestExtensionSchema
 }).strict();
 
@@ -256,14 +257,16 @@ export const dialogueDocumentSchema = z.object({
       id: z.string(), unitId: namedRefSchema, displayName: localizedTextSchema, side: z.string(), mood: z.string(),
       defaultSpeed: dialogueSpeedSettingSchema.optional(),
       defaultFace: z.string().optional(),
-      defaultIdleAnim: z.string().optional()
+      defaultIdleAnim: z.string().optional(),
+      defaultAnimSpeed: z.number().positive().optional()
     }).strict()),
     segments: z.array(z.object({
       speakerIds: z.array(z.string()), text: localizedTextSchema,
       speed: dialogueSpeedSettingSchema.optional(),
       face: z.string().optional(),
       anim: z.string().optional(),
-      idleAnim: z.string().optional()
+      idleAnim: z.string().optional(),
+      animSpeed: z.number().positive().optional()
     }).strict()),
     actions: z.array(z.object({
       label: localizedTextSchema,

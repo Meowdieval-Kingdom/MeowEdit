@@ -20,6 +20,7 @@ export interface DialogueSpeaker {
   defaultSpeed?: DialogueSpeedSetting;
   defaultFace?: string;
   defaultIdleAnim?: string;
+  defaultAnimSpeed?: number;
 }
 
 export interface DialogueSegment {
@@ -29,6 +30,7 @@ export interface DialogueSegment {
   face?: string;
   anim?: string;
   idleAnim?: string;
+  animSpeed?: number;
 }
 
 export interface DialogueDecision {
@@ -101,6 +103,7 @@ export interface AdventureQuestDefinition {
   speakerSpeed?: DialogueSpeedSetting;
   speakerFace?: string;
   speakerIdleAnim?: string;
+  speakerAnimSpeed?: number;
 }
 
 export type CompletionEffectKind = "play-event" | "unlock-path" | "unlock-shop-item";
