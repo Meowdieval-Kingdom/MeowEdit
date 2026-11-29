@@ -35,6 +35,18 @@
     "curse-ticked"
   ],
   "internalTriggers": ["node-cleared"],
+  "voiceEvents": [
+    "event:/Sfx/CatSpeech",
+    "event:/Sfx/CatSpeech 2",
+    "event:/Sfx/CatSpeech 3",
+    "event:/Sfx/CatSpeech 4",
+    "event:/Sfx/CatSpeech 5",
+    "event:/Sfx/CatSpeech 6",
+    "event:/Sfx/CatSpeech 8",
+    "event:/Sfx/CatSpeech 9",
+    "event:/Sfx/CatSpeech 10",
+    "event:/Sfx/CatSpeech 6 Single"
+  ],
   "conditions": [
     { "kind": "battle-won", "parameters": [] },
     { "kind": "battle-lost", "parameters": [] },

@@ -10,7 +10,7 @@ import type {
 } from "./model";
 import { armyFootprintsOverlap, armyGridSize, canPlaceArmyLevel, resolveArmyLevel } from "./army-catalog";
 import { findAction, isKnownTrigger } from "../content/registries";
-import { validateDialogueTags, validatePerformanceFields } from "./performance";
+import { validateDialogueTags, validatePerformanceFields, validateVoiceFields } from "./performance";
 
 export interface ValidationIssue {
   level: "error" | "warning";
@@ -80,6 +80,9 @@ export function validateDialogue(record: DialogueRecord): ValidationIssue[] {
         idleAnim: speaker.defaultIdleAnim, speed: speaker.defaultSpeed,
         animSpeed: speaker.defaultAnimSpeed
       })) issues.push({ level: "error", message: `Speaker "${speaker.id}": ${message}`, target: node.id });
+      for (const message of validateVoiceFields({
+        defaultVoiceEvent: speaker.defaultVoiceEvent, defaultVoicePitch: speaker.defaultVoicePitch
+      })) issues.push({ level: "error", message: `Speaker "${speaker.id}": ${message}`, target: node.id });
     }
     for (const segment of node.segments) {
       for (const speakerId of segment.speakerIds) {
@@ -90,6 +93,9 @@ export function validateDialogue(record: DialogueRecord): ValidationIssue[] {
       for (const message of [
         ...validatePerformanceFields(segment), ...validateDialogueTags(segment.text)
       ]) issues.push({ level: "error", message, target: node.id });
+      for (const message of validateVoiceFields({
+        voiceEvent: segment.voiceEvent, voicePitch: segment.voicePitch
+      })) issues.push({ level: "error", message, target: node.id });
     }
     for (const action of node.actions) {
       if (action.targetNodeId && !nodeMap.has(action.targetNodeId)) {

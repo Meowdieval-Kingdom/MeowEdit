@@ -268,6 +268,10 @@ export interface DialogueSpeaker {
   defaultIdleAnim?: string;
   /** Animator playback multiplier applied to animations triggered for this narrator (1 = normal). */
   defaultAnimSpeed?: number;
+  /** Optional CatSpeech FMOD event override; omitted/empty inherits the unit voice. */
+  defaultVoiceEvent?: string;
+  /** Absolute FMOD pitch multiplier; omitted/0 inherits. */
+  defaultVoicePitch?: number;
 }
 
 export interface DialogueSegment {
@@ -279,6 +283,10 @@ export interface DialogueSegment {
   idleAnim?: string;
   /** Animator playback multiplier applied to animations triggered from this line (1 = normal). */
   animSpeed?: number;
+  /** Optional CatSpeech FMOD event override for this line. */
+  voiceEvent?: string;
+  /** Absolute FMOD pitch multiplier for this line; omitted/0 inherits. */
+  voicePitch?: number;
 }
 
 export interface DialogueAction {

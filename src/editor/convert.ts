@@ -96,7 +96,9 @@ export function draftToWorkspace(
               ...(speedFromDoc(speaker.defaultSpeed) ? { defaultSpeed: speedFromDoc(speaker.defaultSpeed) } : {}),
               ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
               ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
-              ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {})
+              ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
+              ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
+              ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
             })),
             segments: node.segments.map(segment => ({
               speakerIds: [...segment.speakerIds], text: text(segment.text),
@@ -104,7 +106,9 @@ export function draftToWorkspace(
               ...(segment.face ? { face: segment.face } : {}),
               ...(segment.anim ? { anim: segment.anim } : {}),
               ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
-              ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {})
+              ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
+              ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
+              ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
             })),
             actions: implicit ? [] : node.actions.map(action => {
               const decision = decisionOf(action.meowEdit?.decision);
@@ -317,7 +321,9 @@ export function workspaceToDraft(
           ...(speedToDoc(speaker.defaultSpeed) ? { defaultSpeed: speedToDoc(speaker.defaultSpeed) } : {}),
           ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
           ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
-          ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {})
+          ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
+          ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
+          ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
         })),
         segments: node.segments.map(segment => ({
           speakerIds: [...segment.speakerIds], text: localized(segment.text),
@@ -325,7 +331,9 @@ export function workspaceToDraft(
           ...(segment.face ? { face: segment.face } : {}),
           ...(segment.anim ? { anim: segment.anim } : {}),
           ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
-          ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {})
+          ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
+          ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
+          ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
         })),
         actions
       };

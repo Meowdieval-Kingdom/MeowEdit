@@ -27,6 +27,7 @@ import { canPublish, getBridgeUserId } from "../bridge-context";
 import type { ValidationIssue } from "./validation";
 import { validateMission, validateDialogue, validateQuest } from "./validation";
 import { FACE_MOODS, IDLE_ANIMATIONS, ONE_SHOT_ANIMATIONS, SPEED_PRESETS, parseDialogueTags } from "./performance";
+import { VOICE_EVENTS } from "../content/registries";
 
 export type EditorMode = "guided" | "full";
 export type ArmyAbilityFilters = Record<"spells" | "blessings" | "curses", "all" | "field">;
@@ -436,9 +437,22 @@ function speedControls(prefix: string, speed?: { preset?: string; charactersPerS
     '</div>';
 }
 
+function voiceControls(prefix: string, value: { voiceEvent?: string; defaultVoiceEvent?: string; voicePitch?: number; defaultVoicePitch?: number }, narrator = false): string {
+  const eventKey = narrator ? "defaultVoiceEvent" : "voiceEvent";
+  const pitchKey = narrator ? "defaultVoicePitch" : "voicePitch";
+  const event = narrator ? value.defaultVoiceEvent : value.voiceEvent;
+  const pitch = narrator ? value.defaultVoicePitch : value.voicePitch;
+  return '<div class="form-grid two performance-voice">' +
+    selectField("Voice event", prefix + "." + eventKey, event ?? "",
+      [["", "Inherit unit default"], ...VOICE_EVENTS.map(name => [name, name] as [string, string])], "", true) +
+    inputField("Voice pitch ×", prefix + "." + pitchKey, pitch && pitch > 0 ? pitch : "",
+      { type: "number", min: 0.1, max: 5, step: 0.05, placeholder: "Inherit", hint: "Leave empty to inherit." }) +
+    '</div>';
+}
+
 function performanceControls(
   prefix: string,
-  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number },
+  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number; voiceEvent?: string; voicePitch?: number },
   options: { speed?: boolean; face?: boolean; anim?: boolean; idle?: boolean }
 ): string {
   return (options.speed ? speedControls(prefix + ".speed", value.speed) : "") +
@@ -449,7 +463,8 @@ function performanceControls(
     (options.idle ? selectField("Idle animation", prefix + ".idleAnim", value.idleAnim ?? "",
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
     inputField("Animation speed ×", prefix + ".animSpeed", value.animSpeed ?? "",
-      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" });
+      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
+    voiceControls(prefix, value);
 }
 
 function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): string {
@@ -459,7 +474,8 @@ function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): str
     selectField("Idle animation", prefix + ".defaultIdleAnim", speaker.defaultIdleAnim ?? "",
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
     inputField("Animation speed ×", prefix + ".defaultAnimSpeed", speaker.defaultAnimSpeed ?? "",
-      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" });
+      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
+    voiceControls(prefix, speaker, true);
 }
 
 function renderSegment(

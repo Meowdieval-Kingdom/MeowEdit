@@ -1,4 +1,5 @@
 import catalog from "./dialogue-animation-catalog.json";
+import { VOICE_EVENTS } from "../content/registries";
 
 export const ONE_SHOT_ANIMATIONS: readonly string[] = catalog.oneShotAnimations;
 export const IDLE_ANIMATIONS: readonly string[] = catalog.idleAnimations;
@@ -53,6 +54,19 @@ export function validateDialogueTags(text: string): string[] {
       issues.push(`Unknown speed "${name}". Use ${SPEED_PRESETS.map(preset => preset.name).join(", ")} or a number.`);
     if (tag.kind === "animspeed" && !(Number.isFinite(Number(name)) && Number(name) > 0))
       issues.push(`Invalid animation speed "${name}". Use a positive multiplier such as 0.8 or 2.`);
+  }
+  return issues;
+}
+
+/** Validates structured voice overrides against the allowed CatSpeech event paths. */
+export function validateVoiceFields(value: { voiceEvent?: string; defaultVoiceEvent?: string; voicePitch?: number; defaultVoicePitch?: number }): string[] {
+  const issues: string[] = [];
+  for (const event of [value.voiceEvent, value.defaultVoiceEvent]) {
+    if (event && !VOICE_EVENTS.includes(event)) issues.push(`Unknown voice event "${event}".`);
+  }
+  for (const pitch of [value.voicePitch, value.defaultVoicePitch]) {
+    if (pitch !== undefined && pitch !== 0 && (!Number.isFinite(pitch) || pitch < 0))
+      issues.push("Voice pitch must be 0 (inherit) or a positive finite number.");
   }
   return issues;
 }

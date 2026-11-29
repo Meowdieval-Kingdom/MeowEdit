@@ -23,6 +23,8 @@ export const ACTIONS: readonly RegistryEntry[] = registryData.actions as Registr
 export const FEATURES: readonly string[] = registryData.features;
 export const LIMITS: Readonly<{ maxAuthoredNodesPerFloor: number }> = registryData.limits;
 export const LOCALES: readonly string[] = registryData.locales;
+/** Allowed CatSpeech FMOD event paths for dialogue voice overrides. */
+export const VOICE_EVENTS: readonly string[] = (registryData as { voiceEvents?: string[] }).voiceEvents ?? [];
 
 const triggers = new Set<string>([...TRIGGERS, ...INTERNAL_TRIGGERS]);
 const authorTriggers = new Set<string>(TRIGGERS);

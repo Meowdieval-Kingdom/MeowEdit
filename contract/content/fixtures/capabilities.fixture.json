@@ -5,6 +5,7 @@
   "triggers": ["mission-start", "after-battle", "battle-won", "dialogue-choice-selected"],
   "actions": ["replace-player-army", "dialogue"],
   "conditions": ["choice-outcome"],
+  "voiceEvents": ["event:/Sfx/CatSpeech 6 Single", "event:/Sfx/CatSpeech 8"],
   "parameters": {
     "choice-outcome.outcomeId": { "type": "string", "required": true },
     "dialogue.timing": { "type": "enum", "values": ["in-battle", "round-summary", "map", "immediate"], "required": true }

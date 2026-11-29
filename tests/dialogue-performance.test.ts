@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
 import { draftToWorkspace, workspaceToDraft } from "../src/editor/convert";
-import { parseDialogueTags, validateDialogueTags, validatePerformanceFields } from "../src/editor/performance";
+import { parseDialogueTags, validateDialogueTags, validatePerformanceFields, validateVoiceFields } from "../src/editor/performance";
 import { renderApp } from "../src/editor/view";
 import { validateDialogue } from "../src/editor/validation";
 import { catalog, dialogueFixture, rosterFixture, workspaceFixture } from "./fixtures";
@@ -36,6 +36,16 @@ describe("dialogue performance", () => {
     ]);
   });
 
+  it("validates voice events and pitch against the allowed CatSpeech list", () => {
+    expect(validateVoiceFields({ voiceEvent: "event:/Sfx/CatSpeech 8", voicePitch: 1.25 })).toEqual([]);
+    expect(validateVoiceFields({ defaultVoiceEvent: "event:/Sfx/Nope" })).toEqual([
+      'Unknown voice event "event:/Sfx/Nope".'
+    ]);
+    expect(validateVoiceFields({ voicePitch: -1 })).toEqual([
+      "Voice pitch must be 0 (inherit) or a positive finite number."
+    ]);
+  });
+
   it("reports invalid performance tags through dialogue validation", () => {
     const record = dialogueFixture();
     record.sequence.nodes[0].segments[0].text = "Hi [anim=Unknown].";
@@ -50,13 +60,17 @@ describe("dialogue performance", () => {
     node.speakers[0].defaultFace = "Cute";
     node.speakers[0].defaultIdleAnim = "IdleVariant1";
     node.speakers[0].defaultAnimSpeed = 0.4;
+    node.speakers[0].defaultVoiceEvent = "event:/Sfx/CatSpeech 6 Single";
+    node.speakers[0].defaultVoicePitch = 0.85;
     node.segments[0] = {
       ...node.segments[0],
       speed: { charactersPerSecond: 45 },
       face: "Mad",
       anim: "Win",
       idleAnim: "Walk",
-      animSpeed: 1.5
+      animSpeed: 1.5,
+      voiceEvent: "event:/Sfx/CatSpeech 8",
+      voicePitch: 1.25
     };
     draft.quests[0].speakerSpeed = { preset: "slow" };
     draft.quests[0].speakerFace = "Sleeping";
@@ -71,11 +85,15 @@ describe("dialogue performance", () => {
     expect(outNode.speakers[0].defaultFace).toBe("Cute");
     expect(outNode.speakers[0].defaultIdleAnim).toBe("IdleVariant1");
     expect(outNode.speakers[0].defaultAnimSpeed).toBe(0.4);
+    expect(outNode.speakers[0].defaultVoiceEvent).toBe("event:/Sfx/CatSpeech 6 Single");
+    expect(outNode.speakers[0].defaultVoicePitch).toBe(0.85);
     expect(outNode.segments[0].speed).toEqual({ charactersPerSecond: 45 });
     expect(outNode.segments[0].face).toBe("Mad");
     expect(outNode.segments[0].anim).toBe("Win");
     expect(outNode.segments[0].idleAnim).toBe("Walk");
     expect(outNode.segments[0].animSpeed).toBe(1.5);
+    expect(outNode.segments[0].voiceEvent).toBe("event:/Sfx/CatSpeech 8");
+    expect(outNode.segments[0].voicePitch).toBe(1.25);
     expect(target.quests[0].speakerSpeed).toEqual({ preset: "slow" });
     expect(target.quests[0].speakerFace).toBe("Sleeping");
     expect(target.quests[0].speakerIdleAnim).toBe("Idle");
@@ -93,6 +111,9 @@ describe("dialogue performance", () => {
     expect(html).toContain('data-bind="nodes.0.speakers.0.defaultIdleAnim"');
     expect(html).toContain('data-bind="nodes.0.segments.0.anim"');
     expect(html).toContain('data-bind="nodes.0.segments.0.animSpeed"');
+    expect(html).toContain('data-bind="nodes.0.speakers.0.defaultVoiceEvent"');
+    expect(html).toContain('data-bind="nodes.0.segments.0.voicePitch"');
+    expect(html).toContain("Inherit unit default");
     expect(html).toContain("[anim=Win]");
   });
 });

@@ -21,6 +21,8 @@ export interface DialogueSpeaker {
   defaultFace?: string;
   defaultIdleAnim?: string;
   defaultAnimSpeed?: number;
+  defaultVoiceEvent?: string;
+  defaultVoicePitch?: number;
 }
 
 export interface DialogueSegment {
@@ -31,6 +33,8 @@ export interface DialogueSegment {
   anim?: string;
   idleAnim?: string;
   animSpeed?: number;
+  voiceEvent?: string;
+  voicePitch?: number;
 }
 
 export interface DialogueDecision {

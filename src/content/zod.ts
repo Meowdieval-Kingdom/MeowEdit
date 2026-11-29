@@ -258,7 +258,9 @@ export const dialogueDocumentSchema = z.object({
       defaultSpeed: dialogueSpeedSettingSchema.optional(),
       defaultFace: z.string().optional(),
       defaultIdleAnim: z.string().optional(),
-      defaultAnimSpeed: z.number().positive().optional()
+      defaultAnimSpeed: z.number().positive().optional(),
+      defaultVoiceEvent: z.string().optional(),
+      defaultVoicePitch: z.number().optional()
     }).strict()),
     segments: z.array(z.object({
       speakerIds: z.array(z.string()), text: localizedTextSchema,
@@ -266,7 +268,9 @@ export const dialogueDocumentSchema = z.object({
       face: z.string().optional(),
       anim: z.string().optional(),
       idleAnim: z.string().optional(),
-      animSpeed: z.number().positive().optional()
+      animSpeed: z.number().positive().optional(),
+      voiceEvent: z.string().optional(),
+      voicePitch: z.number().optional()
     }).strict()),
     actions: z.array(z.object({
       label: localizedTextSchema,
@@ -303,6 +307,7 @@ export const gameCapabilitiesSchema = z.object({
   triggers: z.array(z.string()),
   actions: z.array(z.string()),
   conditions: z.array(z.string()),
+  voiceEvents: z.array(z.string()),
   parameters: z.record(z.string(), parameterDescriptorSchema),
   enums: z.object({
     nodeKind: z.array(z.string()),
