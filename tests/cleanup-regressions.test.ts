@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
 import { validateContentSet } from "../src/content/validation";
 import { draftToWorkspace, workspaceToDraft } from "../src/editor/convert";
+import { packContentSet } from "../src/content/packer";
 import { renderApp } from "../src/editor/view";
 import { catalog, dialogueFixture, workspaceFixture } from "./fixtures";
 
@@ -44,6 +45,16 @@ describe("cleanup regressions", () => {
     expect(event.actions[1].parameters).toEqual([
       { key: "ids", value: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" }
     ]);
+  });
+
+  it("emits a quest narrator unit into quests/Definitions.json", async () => {
+    const narratorFixture = JSON.parse(readFileSync(path.resolve(process.cwd(),
+      "contract/content/fixtures/quest-narrator-unit.fixture.json"), "utf8")) as ContentSetDocument;
+    const workspace = draftToWorkspace(narratorFixture, caps);
+    workspaceToDraft(narratorFixture, workspace, caps);
+    const packed = await packContentSet(narratorFixture);
+    const definitions = JSON.parse(packed.files.find(file => file.path === "quests/Definitions.json")!.content);
+    expect(definitions.quests[0].speakerUnitId.id).toBe("Peasants/Village Elder/1");
   });
 
   it("escapes related-return labels from authored names", () => {

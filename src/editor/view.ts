@@ -2056,7 +2056,7 @@ function renderGuidedQuestEditor(
   } else if (step === 2) {
     screen = '<div class="guided-intro help-copy"><p>Choose who offers this quest. The name fills from the selected character and stays editable.</p></div>' +
       '<div class="form-grid two guided-fields">' +
-      unitPicker("Quest giver character", "definition.speakerUnitId", quest.speakerUnitId, roster, "May be blank for a letter or narration-only source.") +
+      unitPicker("Node narrator unit (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Renders this unit on the quest source node. Leave empty for no model.") +
       speakerNameField("Speaker name", "definition.speakerName", quest.speakerName, quest.speakerUnitId, roster) +
       '</div><details class="performance-details"><summary>Generated dialogue performance</summary>' +
       speedControls("definition.speakerSpeed", quest.speakerSpeed) +
@@ -2170,7 +2170,7 @@ function renderQuestEditor(
     } else if (sectionStep === 2) {
       screen = '<div class="form-block"><div class="section-heading"><div><h2>Write the player-facing text</h2><p class="help-copy">Authored dialogues can replace these fallback fields.</p></div></div>' +
       '<div class="form-grid two">' +
-      unitPicker("Speaker avatar ID", "definition.speakerUnitId", quest.speakerUnitId, roster, "May be blank for a letter or narration-only source.") +
+      unitPicker("Node narrator unit (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Renders this unit on the quest source node. Leave empty for no model.") +
       inputField("Speaker name", "definition.speakerName", quest.speakerName, { placeholder: "Village Elder" }) +
       textAreaField("Offer text", "definition.offerText", quest.offerText, "Shown when this quest is offered.", 3) +
       textAreaField("Active text", "definition.activeText", quest.activeText, "Shown while the quest is underway.", 3) +

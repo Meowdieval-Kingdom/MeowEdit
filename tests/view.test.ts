@@ -230,6 +230,19 @@ describe("editor rendering", () => {
     expect(html).toContain('data-action="open-full-editor"');
   });
 
+  it("exposes the quest node narrator unit in guided and advanced authoring", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "quest";
+    workspace.selectedKey = workspace.quests[0].key;
+    const guided = renderApp(workspace, rosterFixture, catalog, [], 2, "guided");
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], 2, "full");
+    for (const html of [guided, advanced]) {
+      expect(html).toContain("Node narrator unit (optional)");
+      expect(html).toContain('data-bind="definition.speakerUnitId"');
+      expect(html).toContain("Renders this unit on the quest source node");
+    }
+  });
+
   it("offers the battle-lost trigger and editable second-chance actions", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "mission";
@@ -369,7 +382,7 @@ describe("editor rendering", () => {
     workspace.selectedKey = workspace.quests[0].key;
     for (let step = 0; step < 7; step++) expect(renderApp(workspace, rosterFixture, catalog, [], step, "guided")).toContain("Step " + (step + 1) + " of 7");
     const speaker = renderApp(workspace, rosterFixture, catalog, [], 2, "guided");
-    expect(speaker).toContain("Quest giver character");
+    expect(speaker).toContain("Node narrator unit (optional)");
     expect(speaker).not.toContain('data-bind="definition.offerText"');
     const offer = renderApp(workspace, rosterFixture, catalog, [], 3, "guided");
     expect(offer).toContain('data-bind="definition.offerText"');
