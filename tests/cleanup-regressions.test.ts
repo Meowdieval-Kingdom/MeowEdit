@@ -57,6 +57,21 @@ describe("cleanup regressions", () => {
     expect(definitions.quests[0].speakerUnitId.id).toBe("Peasants/Village Elder/1");
   });
 
+  it("emits mapNarratorUnitId on quest nodes and honours \"none\"", async () => {
+    const source = JSON.parse(readFileSync(path.resolve(process.cwd(),
+      "contract/content/fixtures/map-narrator-unit.fixture.json"), "utf8")) as ContentSetDocument;
+    for (const value of ["Peasants/Village Elder/1", "none"]) {
+      const set = structuredClone(source);
+      set.quests[0].mapNarratorUnitId = value;
+      const workspace = draftToWorkspace(set, caps);
+      workspaceToDraft(set, workspace, caps);
+      const packed = await packContentSet(set);
+      const definitions = JSON.parse(packed.files.find(file => file.path === "quests/Definitions.json")!.content);
+      expect(definitions.quests[0].mapNarratorUnitId).toBe(value);
+      expect(definitions.quests[0].speakerUnitId.id).toBe("Peasants/Village Elder/1");
+    }
+  });
+
   it("escapes related-return labels from authored names", () => {
     const html = renderApp(workspaceFixture(), { schemaVersion: 1, rosterVersion: "test", source: "", units: [] },
       catalog, [], 0, "guided", null, undefined,

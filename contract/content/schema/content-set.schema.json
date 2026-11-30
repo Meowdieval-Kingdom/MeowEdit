@@ -206,6 +206,7 @@
         "escortUnitId": { "$ref": "#/$defs/namedRef" },
         "itemId": { "$ref": "#/$defs/namedRef" },
         "speakerUnitId": { "$ref": "#/$defs/namedRef" },
+        "mapNarratorUnitId": { "type": "string" },
         "speakerName": { "$ref": "#/$defs/localizedText" },
         "offerText": { "$ref": "#/$defs/localizedText" },
         "activeText": { "$ref": "#/$defs/localizedText" },

@@ -133,6 +133,7 @@ export const questDocumentSchema = z.object({
   escortUnitId: namedRefSchema.optional(),
   itemId: namedRefSchema.optional(),
   speakerUnitId: namedRefSchema.optional(),
+  mapNarratorUnitId: z.string().optional(),
   speakerName: localizedTextSchema.optional(),
   offerText: localizedTextSchema.optional(),
   activeText: localizedTextSchema.optional(),

@@ -238,8 +238,10 @@ describe("editor rendering", () => {
     const advanced = renderApp(workspace, rosterFixture, catalog, [], 2, "full");
     for (const html of [guided, advanced]) {
       expect(html).toContain("Node narrator unit (optional)");
+      expect(html).toContain('data-bind="definition.mapNarratorUnitId"');
       expect(html).toContain('data-bind="definition.speakerUnitId"');
-      expect(html).toContain("Renders this unit on the quest source node");
+      expect(html).toContain("No unit on node");
+      expect(html).toContain("Dialogue speaker (optional)");
     }
   });
 

@@ -1,4 +1,5 @@
 import type {
+  AdventureQuestDefinition,
   FaceMood,
   DialogueAction,
   DialogueNode,
@@ -2002,6 +2003,17 @@ function renderMissionEditor(
     '</main>';
 }
 
+function questMapNarratorField(quest: AdventureQuestDefinition, roster: UnitRoster): string {
+  const current = quest.mapNarratorUnitId ?? "";
+  const options: Array<[string, string]> = [
+    ["", "Use dialogue speaker"], ["none", "No unit on node"]
+  ];
+  for (const unit of roster.units) options.push([unit.id, unit.displayName]);
+  if (current && current !== "none" && !options.some(([value]) => value === current)) options.push([current, current]);
+  return selectField("Node narrator unit (optional)", "definition.mapNarratorUnitId", current, options,
+    "Empty uses the dialogue speaker; \"none\" shows no miniature on the quest node.", true);
+}
+
 function renderGuidedQuestEditor(
   record: QuestRecord,
   workspace: Workspace,
@@ -2056,8 +2068,9 @@ function renderGuidedQuestEditor(
   } else if (step === 2) {
     screen = '<div class="guided-intro help-copy"><p>Choose who offers this quest. The name fills from the selected character and stays editable.</p></div>' +
       '<div class="form-grid two guided-fields">' +
-      unitPicker("Node narrator unit (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Renders this unit on the quest source node. Leave empty for no model.") +
+      unitPicker("Dialogue speaker (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Used for authored dialogue portraits and as the default node narrator.") +
       speakerNameField("Speaker name", "definition.speakerName", quest.speakerName, quest.speakerUnitId, roster) +
+      questMapNarratorField(quest, roster) +
       '</div><details class="performance-details"><summary>Generated dialogue performance</summary>' +
       speedControls("definition.speakerSpeed", quest.speakerSpeed) +
       selectField("Face", "definition.speakerFace", quest.speakerFace ?? "",
@@ -2170,8 +2183,9 @@ function renderQuestEditor(
     } else if (sectionStep === 2) {
       screen = '<div class="form-block"><div class="section-heading"><div><h2>Write the player-facing text</h2><p class="help-copy">Authored dialogues can replace these fallback fields.</p></div></div>' +
       '<div class="form-grid two">' +
-      unitPicker("Node narrator unit (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Renders this unit on the quest source node. Leave empty for no model.") +
+      unitPicker("Dialogue speaker (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Used for authored dialogue portraits and as the default node narrator.") +
       inputField("Speaker name", "definition.speakerName", quest.speakerName, { placeholder: "Village Elder" }) +
+      questMapNarratorField(quest, roster) +
       textAreaField("Offer text", "definition.offerText", quest.offerText, "Shown when this quest is offered.", 3) +
       textAreaField("Active text", "definition.activeText", quest.activeText, "Shown while the quest is underway.", 3) +
       '<label class="mission-check"><input type="checkbox" data-bind="definition.autoAccept"' + (quest.autoAccept ? " checked" : "") + '><span>Auto-accept after the offer dialogue (no accept/decline choice)</span></label>' +

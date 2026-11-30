@@ -106,6 +106,8 @@ export interface QuestDocument {
   escortUnitId?: NamedRef;
   itemId?: NamedRef;
   speakerUnitId?: NamedRef;
+  /** Unit shown on the quest source node. Empty inherits speakerUnitId; "none" hides the model. */
+  mapNarratorUnitId?: string;
   speakerName?: LocalizedText;
   offerText?: LocalizedText;
   activeText?: LocalizedText;

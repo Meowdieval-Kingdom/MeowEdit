@@ -93,6 +93,8 @@ export interface AdventureQuestDefinition {
   escortUnitId: string;
   itemId: string;
   speakerUnitId: string;
+  /** "" inherits speakerUnitId; "none" hides the node miniature. */
+  mapNarratorUnitId?: string;
   speakerName: string;
   offerText: string;
   activeText: string;
@@ -461,6 +463,7 @@ export const DEFAULT_QUEST: AdventureQuestDefinition = {
   escortUnitId: "",
   itemId: "",
   speakerUnitId: "",
+  mapNarratorUnitId: "",
   speakerName: "",
   offerText: "",
   activeText: "",
