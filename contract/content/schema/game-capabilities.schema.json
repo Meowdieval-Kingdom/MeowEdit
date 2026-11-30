@@ -9,6 +9,7 @@
     "appVersion",
     "buildNumber",
     "schemaVersions",
+    "contractVersion",
     "triggers",
     "actions",
     "conditions",
@@ -53,6 +54,7 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "contractVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
     "triggers": { "$ref": "#/$defs/kindList" },
     "actions": { "$ref": "#/$defs/kindList" },
     "conditions": { "$ref": "#/$defs/kindList" },

@@ -305,6 +305,7 @@ export const gameCapabilitiesSchema = z.object({
   appVersion: z.string(),
   buildNumber: z.number().int(),
   schemaVersions: z.array(z.literal(2)),
+  contractVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
   triggers: z.array(z.string()),
   actions: z.array(z.string()),
   conditions: z.array(z.string()),

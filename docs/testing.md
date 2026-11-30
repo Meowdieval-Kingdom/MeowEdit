@@ -7,7 +7,7 @@
 - `tests/e2e/action-inventory.json` is the generated list of every `data-action` rendered across the eight editor harness variants (four content types × guided/full). `inventory.spec.ts` fails when the rendered set changes without updating the baseline, and `action-smoke.spec.ts` clicks every inventoried action and asserts no runtime error. Regenerate the baseline with `INVENTORY_GENERATE=1 npx playwright test inventory --project=desktop`.
 - `npm run test:coverage` runs the same suite and writes an HTML report to `coverage/index.html`.
 - `npm run build` type-checks application and test TypeScript, then creates the production bundle.
-- `npm run contract:check` verifies the authority hash, strict JSON Schemas, the shared packer hash vector, hand-authored fixtures and JSON Schema/zod agreement. It also cross-checks the hash with the sibling Kingdom contract doc; CI sets `MEOWEDIT_SKIP_AUTHORITY_DOC=1` because that checkout is not available there, while still enforcing `contract/content/schema.sha256`.
+- `npm run contract:check` verifies the strict JSON Schemas, the shared packer hash vector, hand-authored fixtures, JSON Schema/zod agreement, and that `registries.json` and the generated capability manifest carry the same semantic `contractVersion`. `contract/content/schema.sha256` guards against accidental schema/registry edits; it is deliberately local-only. Compatibility with the game is expressed by `contractVersion` (major: breaking wire change; minor: additive optional field; patch: docs/fixtures only), which the game validates against its supported range.
 
 CI runs `contract:check`, `test:coverage` and `build` on pushes to `main` and pull requests targeting `main` before uploading the Pages artifact.
 

@@ -48,6 +48,11 @@ describe("JSON Schema / zod agreement (§9.2)", () => {
     expect(gameCapabilitiesSchema.safeParse(generatedCapabilities).success).toBe(true);
   });
 
+  it("carries the semantic contract version in the generated manifest", () => {
+    const registries = json(path.join(contractDirectory, "registries.json")) as { contractVersion: string };
+    expect((generatedCapabilities as { contractVersion: string }).contractVersion).toBe(registries.contractVersion);
+  });
+
   it("accepts the capability fixture in both validators", () => {
     expect(validateCapabilitiesJson(capabilitiesFixture)).toBe(true);
     expect(gameCapabilitiesSchema.safeParse(capabilitiesFixture).success).toBe(true);

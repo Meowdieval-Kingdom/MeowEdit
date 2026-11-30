@@ -1,9 +1,10 @@
 {
   "appVersion": "0.2.2",
-  "buildNumber": 1,
+  "buildNumber": 0,
   "schemaVersions": [
     2
   ],
+  "contractVersion": "1.0.0",
   "triggers": [
     "mission-start",
     "floor-entered",

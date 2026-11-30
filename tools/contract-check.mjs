@@ -64,23 +64,6 @@ const expected = readFileSync(expectedHashPath, "utf8").trim();
 if (expected !== schemaHash)
   throw new Error("Schema hash mismatch: expected " + expected + ", got " + schemaHash + ". Regenerate schema.sha256 when the contract changes.");
 
-// The sibling Kingdom checkout is only available locally. CI verifies the
-// checked-in schema.sha256 above and explicitly skips this cross-repo guard.
-if (process.env.MEOWEDIT_SKIP_AUTHORITY_DOC === "1") {
-  console.log("Authority doc cross-check skipped (MEOWEDIT_SKIP_AUTHORITY_DOC=1); schema.sha256 is still enforced.");
-} else {
-  const contractDocPath = process.env.MEOWEDIT_AUTHORITY_DOC
-    ? path.resolve(process.env.MEOWEDIT_AUTHORITY_DOC)
-    : path.resolve(projectDirectory, "..", "MeowdievalKingdom", "Docs", "MeowEdit-Content-Contract.md");
-  if (!existsSync(contractDocPath))
-    throw new Error("Could not find the authority contract doc at " + contractDocPath + ".");
-  const authorityMatch = /\*\*Contract hash \(§9\.5\):\*\*\s*`([a-f0-9]{64})`/.exec(readFileSync(contractDocPath, "utf8"));
-  if (!authorityMatch)
-    throw new Error("The authority contract doc has no contract hash in its status header.");
-  if (authorityMatch[1] !== schemaHash)
-    throw new Error("Authority hash mismatch: doc says " + authorityMatch[1] + ", local contract hashes to " + schemaHash + ".");
-}
-
 const fixtureFiles = [
   ...readdirSync(fixturesDirectory).filter(name => name.endsWith(".json")).map(name => path.join(fixturesDirectory, name)),
   ...readdirSync(path.join(fixturesDirectory, "patches")).filter(name => name.endsWith(".json")).map(name => path.join(fixturesDirectory, "patches", name))
@@ -91,10 +74,16 @@ const registries = loadJson(path.join(contractDirectory, "registries.json"));
 if (registries.schemaVersion !== 2 || !Array.isArray(registries.triggers)
   || !Array.isArray(registries.conditions) || !Array.isArray(registries.actions))
   throw new Error("contract/content/registries.json is incomplete.");
+if (typeof registries.contractVersion !== "string"
+  || !/^\d+\.\d+\.\d+$/.test(registries.contractVersion))
+  throw new Error("contract/content/registries.json needs a semantic contractVersion (e.g. 1.0.0).");
 
 const capabilities = loadJson(path.join(projectDirectory, "public", "game-capabilities.json"));
 if (capabilities.schemaVersions?.[0] !== 2)
   throw new Error("public/game-capabilities.json does not declare schema version 2.");
+if (capabilities.contractVersion !== registries.contractVersion)
+  throw new Error("public/game-capabilities.json contractVersion does not match registries.json; "
+    + "run npm run snapshot-game-capabilities.");
 
 const armyCatalog = loadJson(path.join(projectDirectory, "public", "army-catalog.json"));
 const levelIds = (armyCatalog.units ?? [])
