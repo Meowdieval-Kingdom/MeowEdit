@@ -34,7 +34,7 @@ import { includeArmyUnitsInRoster } from "./roster";
 import { getBridgeActions, getBridgeUserId } from "../bridge-context";
 import type { ContentSetDocument, GameCapabilities } from "../content/types";
 import { workspaceToDraft } from "./convert";
-import { loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
+import { hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
 import {
   activeDialogueJson, activeArmyJson, activeMissionJson, activeQuestJson,
   decodeZipText, parseImportedJson, suggestedFilename, workspacePackage
@@ -94,7 +94,6 @@ let lastFocusSignature = "";
 let lastNotifiedStep = -1;
 let lastNotifiedMode: "guided" | "full" | null = null;
 let lastReportedRecord = "";
-let editorDirty = false;
 let lastPreviewNodeId: string | null = null;
 let focusedAdvancedSection = "";
 let advancedScrollBound = false;
@@ -179,10 +178,25 @@ export function mountEditor(options: EditorMountOptions): void {
   activeEditorStep = options.initialStep ?? 0;
   lastNotifiedStep = -1;
   lastNotifiedMode = null;
-  editorDirty = false;
   selectedArmyPlacementId = null;
   selectedMissionFloorId = null;
   selectedMissionNodeId = null;
+  selectedMissionEventId = null;
+  selectedArmyBattlefieldEffectId = null;
+  selectedArmyCellRegion = "boon";
+  missionInteractionMode = "select";
+  missionNodeKindDraft = "Battle";
+  missionAddMenuOpen = false;
+  pendingMissionPlugFromId = null;
+  selectedMissionRouteId = null;
+  armyAbilityCategory = "spells";
+  guidedFocusAfterPath = null;
+  guidedFocusExactPath = null;
+  deleteCandidate = null;
+  armyDragDraft = null;
+  suppressArmyClick = false;
+  lastPreviewNodeId = null;
+  focusedAdvancedSection = "";
   relatedReturnContexts.clear();
   guidedContextUnlocked = false;
   lastFocusSignature = "";
@@ -405,7 +419,7 @@ function render(): void {
     label: returnContext.returnLabel
   } : undefined, armyCatalogKind, helpVisible, { abilityId: selectedArmyBattlefieldEffectId, region: selectedArmyCellRegion }, armyAbilityFilters, armyAbilityCategory, armyAbilitySelections, selectedMissionEventId,
     (mountOptions?.canPublishEditor?.() ?? true) && !isScratch(), questLibrary(),
-    mountOptions?.tabs ?? [], mountOptions?.activeTabKey ?? "", isScratch() || editorDirty);
+    mountOptions?.tabs ?? [], mountOptions?.activeTabKey ?? "", isScratch() || hasUnsyncedWorkspace(mountOptions?.setId ?? ""));
   const appLayout = root!.querySelector<HTMLElement>(".app-layout");
   appLayout?.classList.toggle("context-collapsed", contextCollapsed);
   appLayout?.classList.toggle("is-sidebar-collapsed", sidebarCollapsed);
@@ -601,6 +615,11 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   const previousRosterName = roster.units.find(unit => unit.id === previousSpeakerUnitId)?.displayName;
   const shouldFollowRosterName = !previousSpeakerDisplayName || previousSpeakerDisplayName === previousRosterName;
   setValue(documentValue, path, value);
+  const textSpeedPath = path.match(/^nodes\.(\d+)\.textSpeed$/);
+  if (dialogue && textSpeedPath) {
+    const node = dialogue.sequence.nodes[Number(textSpeedPath[1])];
+    if (node) delete node.originalTextSpeed;
+  }
   const shopOfferKindPath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.shopOffers\.(\d+)\.kind$/);
   const missionDocument = currentMission();
   const eventTriggerPath = path.match(/^events\.(\d+)\.trigger$/);
@@ -698,7 +717,6 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   }
   if (quest && path === "extension.killCount.targetKind" && quest.extension.killCount) quest.extension.killCount.targetId = "";
   saveWorkspace();
-  editorDirty = true;
   const saveButton = root!.querySelector<HTMLButtonElement>('[data-action="save-package"]');
   if (saveButton) saveButton.disabled = false;
   if (workspace.selectedType && workspace.selectedKey)
@@ -2499,7 +2517,6 @@ function onAction(button: HTMLButtonElement): void {
       }
       syncDraft();
       void Promise.resolve(mountOptions?.onSave()).then(message => {
-        editorDirty = false;
         render();
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status && message) status.textContent = message;

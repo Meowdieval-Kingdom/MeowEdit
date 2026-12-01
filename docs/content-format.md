@@ -145,3 +145,11 @@ The editor keeps a local per-set workspace in localStorage, scoped to the signed
 ## Avatar and army catalogs
 
 `public/unit-roster.json` contains stable Compendium character IDs, display names, factions, supported moods, and portrait paths. At runtime the editor adds every level form from `public/army-catalog.json`'s `units` collection to dialogue and quest character pickers; its `buildings` collection is excluded. Level forms carry their own IDs, while the selected unit name remains the dialogue display-name default. The snapshot also retains spells, blessings and mechanics for authoring previews. Refresh catalogs from the Unity checkout with the npm snapshot commands. The editor never scans the game checkout at runtime.
+
+
+## Schema versions at the boundary
+
+- \schemaVersion: 1\ is the editor/workspace format used inside MeowEdit (\src/editor/model.ts\).
+- \schemaVersion: 2\ is the strict runtime format emitted in published packages and consumed by Unity.
+- Conversion happens only at the cloud boundary in \src/editor/convert.ts\.
+

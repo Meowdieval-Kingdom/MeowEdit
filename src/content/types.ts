@@ -335,6 +335,7 @@ export interface GameCapabilities {
   appVersion: string;
   buildNumber: number;
   schemaVersions: number[];
+  contractVersion: string;
   triggers: string[];
   actions: string[];
   conditions: string[];

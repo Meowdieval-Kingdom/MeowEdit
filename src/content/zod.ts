@@ -104,7 +104,7 @@ const meowEditQuestExtensionSchema = z.object({
     floorOffset: z.number().int(),
     armyId: namedRefSchema
   }).strict()),
-  killCount: z.object({ targetKind: z.string(), targetId: namedRefSchema, count: z.number().int().positive() }).strict(),
+  killCount: z.object({ targetKind: z.string(), targetId: namedRefSchema, count: z.number().int().positive() }).strict().nullable(),
   minimumNodeDistances: z.array(z.object({
     id: z.string(), fromNodeKind: z.string(), toNodeKind: z.string(), minimumHops: z.number().int().nonnegative()
   }).strict())
@@ -321,7 +321,7 @@ export const gameCapabilitiesSchema = z.object({
     faction: z.array(z.string())
   }).strict(),
   features: z.array(z.string()),
-  limits: z.object({ maxAuthoredNodesPerFloor: z.number().int().positive() }).strict(),
+  limits: z.object({ maxAuthoredNodesPerFloor: z.number().int().positive().max(30) }).strict(),
   locales: z.array(z.string()),
   ids: z.object({
     units: z.array(z.string()),

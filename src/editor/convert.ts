@@ -405,7 +405,7 @@ export function workspaceToDraft(
         })),
         killCount: ext.killCount ? {
           targetKind: ext.killCount.targetKind, targetId: refTo(ext.killCount.targetId, firstUnit), count: ext.killCount.count
-        } : { targetKind: "unit", targetId: namedRef(capabilities.ids.units[0] ?? "unit"), count: 1 },
+        } : null,
         minimumNodeDistances: ext.minimumNodeDistances.map(rule => ({
           id: rule.id, fromNodeKind: rule.fromNodeKind, toNodeKind: rule.toNodeKind, minimumHops: rule.minimumHops
         }))
