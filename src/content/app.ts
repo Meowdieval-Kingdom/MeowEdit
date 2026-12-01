@@ -518,6 +518,7 @@ async function resetSetFromCloud(container: HTMLElement, state: AppState, setId:
   state.dirty = false;
   state.baseline = structuredClone(draft);
   state.validation = validateContentSet(state.draft, state.capabilities);
+  persistLocal(state);
   syncSession(state);
   renderSetView(container, state);
   return true;
