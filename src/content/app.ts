@@ -258,12 +258,21 @@ async function loadCapabilities(): Promise<GameCapabilities> {
     raw = await requestJson<unknown>("/v1/editor/capabilities");
   } catch {
     fromBridge = false;
-    const response = await withDeadline(signal =>
-      fetch("./game-capabilities.json", { cache: "no-cache", signal }), 10_000);
-    if (!response.ok) throw new Error("No capability manifest is available.");
-    raw = await response.json();
   }
-  const parsed = gameCapabilitiesSchema.safeParse(raw);
+  let parsed = gameCapabilitiesSchema.safeParse(raw);
+  if (!parsed.success && fromBridge) {
+    // The backend may still serve an older manifest; fall back to the bundled copy.
+    try {
+      const response = await withDeadline(signal =>
+        fetch("./game-capabilities.json", { cache: "no-cache", signal }), 10_000);
+      if (response.ok) {
+        const bundled = gameCapabilitiesSchema.safeParse(await response.json());
+        if (bundled.success) { raw = bundled.data; parsed = bundled; fromBridge = false; }
+      }
+    } catch {
+      // Keep the original parse error below.
+    }
+  }
   if (!parsed.success)
     throw new Error("The capability manifest is invalid: " + (parsed.error.issues[0]?.message ?? "unknown shape"));
   const capabilities = parsed.data;
