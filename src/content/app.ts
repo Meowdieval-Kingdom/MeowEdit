@@ -163,6 +163,20 @@ function isCurrentDraft(value: unknown): value is ContentSetDocument {
     Array.isArray(draft.missions) && Array.isArray(draft.dialogues);
 }
 
+/**
+ * Older caches may predate the mission settings flags. Default the missing
+ * booleans to true on any loaded draft so validation never fails on a phantom
+ * "expected boolean" error for records saved before the flags existed.
+ */
+function normalizeDraftSettings(draft: ContentSetDocument): ContentSetDocument {
+  for (const mission of draft.missions) {
+    const settings = mission.settings as { blessingsEnabled?: boolean; restoreArmyAfterLoss?: boolean };
+    if (settings.blessingsEnabled === undefined) settings.blessingsEnabled = true;
+    if (settings.restoreArmyAfterLoss === undefined) settings.restoreArmyAfterLoss = true;
+  }
+  return draft;
+}
+
 function rawStorage(): Record<string, unknown> {
   try {
     const value = JSON.parse(localStorage.getItem(localKey()) ?? "{}") as unknown;
@@ -507,6 +521,7 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
       .filter(([path]) => path.startsWith("dialogues/") && path.endsWith(".json"))
       .map(([, value]) => structuredClone(value))
   } as unknown as ContentSetDocument;
+  normalizeDraftSettings(draft);
   return validateContentSet(draft, state.capabilities).valid ? draft : null;
 }
 
@@ -521,6 +536,7 @@ async function resetSetFromCloud(container: HTMLElement, state: AppState, setId:
       draft = loaded.draft;
     }
     if (!draft) return false;
+    normalizeDraftSettings(draft);
     clearWorkspace(setId);
     state.pending = state.pending.filter(item => item.setId !== setId);
     state.tabs = { ...state.tabs, [setId]: [] };
@@ -963,6 +979,7 @@ async function continueEditing(container: HTMLElement, state: AppState, input: {
   const items = draft[input.section] as Array<{ id?: string; sequenceId?: string }>;
   const index = items.findIndex(item => (item.id ?? item.sequenceId) === input.key);
   if (index < 0) return false;
+  normalizeDraftSettings(draft);
   state.setId = input.workspace;
   state.draft = draft;
   state.draftVersion = storage()[input.workspace]?.draftVersion ?? 1;
@@ -1361,15 +1378,30 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   const records = storage();
   const local = records[setId];
   const summary = state.sets.find(item => item.setId === setId);
-  let draft: ContentSetDocument | undefined;
-  let version = local?.draftVersion ?? 0;
+  const localVersion = local?.draftVersion ?? 0;
+  const cloudVersion = summary?.draftVersion ?? 0;
+  const hasLocalEdits = hasUnsyncedWorkspace(setId);
   const published = local?.publishedPackageId ?? summary?.publishedPackageId;
-  if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0) {
+  const cloudIsNewer = cloudVersion > localVersion;
+  let draft: ContentSetDocument | undefined;
+  let version = localVersion;
+  if (hasLocalEdits) {
+    // Unsynced editor edits are authoritative: never overwrite them with a newer
+    // cloud draft. renderSetView flags the newer draft with a refresh dot instead.
+    draft = local?.draft;
+  } else if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0 || cloudIsNewer) {
     try {
       const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
       draft = loaded.draft;
       version = loaded.draftVersion;
+      if (cloudIsNewer) {
+        // The cloud draft is authoritative and there are no local edits to protect:
+        // replace the stale cached record before validation runs.
+        localStorage.setItem(localKey(), JSON.stringify({
+          ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published }
+        }));
+      }
     } catch (error) {
       state.status = error instanceof Error
         ? "The saved draft could not be loaded: " + error.message
@@ -1382,24 +1414,12 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
     draft = local?.draft;
   }
   state.setId = setId;
-  if (draft && hasUnsyncedWorkspace(setId)) {
-    try {
-      const workspace = loadWorkspace(setId, draft, state.capabilities);
-      workspaceToDraft(draft, workspace, state.capabilities);
-      markWorkspaceSynced(setId, version);
-      localStorage.setItem(localKey(), JSON.stringify({
-        ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published }
-      }));
-      showToast("Restored unsaved editor changes into this set.");
-    } catch {
-      // If reconciliation fails, the cloud draft remains authoritative.
-    }
-  }
   if (!draft) {
     draft = emptyContentSet(setId, setId);
     draft.missions.push(newMission("mission-1", "First mission", state.capabilities));
     draft.set.missionOrder = [draft.missions[0].id];
   }
+  normalizeDraftSettings(draft);
   state.draft = draft;
   state.draft.set.setId = setId;
   state.draftVersion = version;
@@ -1426,9 +1446,14 @@ function changedCount(state: AppState): number {
   return count;
 }
 
-function actionButtonRefreshCloud(): string {
+function actionButtonRefreshCloud(showNewCloudDraft = false): string {
   return '<button type="button" class="text-button" data-refresh-cloud' +
-    ' title="Discard local edits and reload this set from the backend">Refresh from cloud</button>';
+    ' title="Discard local edits and reload this set from the backend">Refresh from cloud' +
+    (showNewCloudDraft
+      ? '<i class="refresh-dot" role="img" aria-label="New cloud draft available"' +
+        ' title="New cloud draft available"></i>'
+      : "") +
+    "</button>";
 }
 
 /** Maps a content-set issue path to the editor's document-relative data-bind candidates. */
@@ -1522,6 +1547,10 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   pushRoute({ kind: "set", setId: state.setId });
   activeEditorRoute = null;
   const draft = state.draft;
+  const summary = state.sets.find(item => item.setId === state.setId);
+  const localRecord = storage()[state.setId];
+  const newCloudDraftAvailable = !!summary && !!localRecord &&
+    summary.draftVersion > localRecord.draftVersion && hasUnsyncedWorkspace(state.setId);
   const tabs = SECTIONS.map(section =>
     '<button type="button" class="button button-outline set-tab' +
     (section === state.activeSection ? " is-active" : "") + '" data-section="' + section +
@@ -1578,7 +1607,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     ' title="Uploads your changes as a private draft for this set">Save draft · ' + changedCount(state) + " changed</button>" +
     '<button type="button" class="button button-outline" data-publish title="Publishes this set to players"' +
     (canPublish() && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
-    actionButtonRefreshCloud() +
+    actionButtonRefreshCloud(newCloudDraftAvailable) +
     '<button type="button" class="text-button danger-text" data-discard-all' +
     (state.dirty || state.pending.some(item => item.setId === state.setId) || hasUnsyncedWorkspace(state.setId) ? "" : " disabled") +
     '>Discard all</button></div>' +

@@ -73,4 +73,64 @@ describe("cloud refresh and discard", () => {
     const session = JSON.parse(localStorage.getItem("meowedit.content.session.author-1") ?? "{}");
     expect(session.tabs["published-set"] ?? []).toHaveLength(0);
   });
+
+  it("adopts a newer cloud draft without a manual refresh when there are no local edits", async () => {
+    const stale = structuredClone(cloudDraft);
+    stale.set.name.default = "Stale Local";
+    delete (stale.missions[0].settings as { blessingsEnabled?: boolean }).blessingsEnabled;
+    delete (stale.missions[0].settings as { restoreArmyAfterLoss?: boolean }).restoreArmyAfterLoss;
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: stale, draftVersion: 1 }
+    }));
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+
+    expect(container.textContent).not.toContain("expected boolean");
+    expect(container.textContent).not.toContain("Stale Local");
+    expect(container.textContent).toContain("No validation issues");
+    // No manual refresh was needed and the newer cloud draft replaced the cache.
+    expect(container.querySelector(".refresh-dot")).toBeNull();
+    const record = JSON.parse(localStorage.getItem("meowedit.v2.sets.author-1") ?? "{}");
+    expect(record["published-set"].draftVersion).toBe(3);
+    expect(record["published-set"].draft.missions[0].settings.blessingsEnabled).toBe(true);
+    expect(record["published-set"].draft.missions[0].settings.restoreArmyAfterLoss).toBe(true);
+  });
+
+  it("shows a refresh dot when unsynced local edits coexist with a newer cloud draft", async () => {
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: structuredClone(cloudDraft), draftVersion: 1 }
+    }));
+    const workspace = draftToWorkspace(cloudDraft, capabilities);
+    workspace.dialogues[0].sequence.nodes[0].segments[0].text = "unsynced local line";
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set", JSON.stringify(workspace));
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set.meta", JSON.stringify({ dirty: true }));
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-refresh-cloud]")).not.toBeNull());
+
+    const dot = container.querySelector(".refresh-dot");
+    expect(dot).not.toBeNull();
+    expect(dot!.getAttribute("aria-label")).toBe("New cloud draft available");
+    // The stale local record is preserved while edits are unsynced.
+    const record = JSON.parse(localStorage.getItem("meowedit.v2.sets.author-1") ?? "{}");
+    expect(record["published-set"].draftVersion).toBe(1);
+  });
+
+  it("does not discard unsynced local edits when a newer cloud draft exists", async () => {
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: structuredClone(cloudDraft), draftVersion: 1 }
+    }));
+    const workspace = draftToWorkspace(cloudDraft, capabilities);
+    workspace.dialogues[0].sequence.nodes[0].segments[0].text = "unsynced local line";
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set", JSON.stringify(workspace));
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set.meta", JSON.stringify({ dirty: true }));
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-refresh-cloud]")).not.toBeNull());
+
+    const kept = JSON.parse(localStorage.getItem("meowedit.workspace.v1.author-1.published-set") ?? "{}");
+    expect(kept.dialogues[0].sequence.nodes[0].segments[0].text).toBe("unsynced local line");
+    expect(JSON.parse(localStorage.getItem("meowedit.workspace.v1.author-1.published-set.meta") ?? "{}").dirty).toBe(true);
+  });
 });

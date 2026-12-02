@@ -21,6 +21,7 @@
 .editor-shell .set-empty { padding: 30px; text-align: center; color: var(--muted); font-size: 12px; background: var(--paper); border: 1px dashed var(--line); border-radius: 10px; }
 
 .editor-shell .guided-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.editor-shell .refresh-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--gold, #c9a227); box-shadow: 0 0 0 2px var(--gold-pale, #f6ecd2); vertical-align: middle; }
 .editor-shell .set-tabs { margin-bottom: 18px; }
 .editor-shell .row-select { flex: 0 0 auto; width: 15px; height: 15px; accent-color: #6f7f63; }
 .editor-shell .status-banner { margin: 0 0 16px; padding: 11px 14px; color: #8a4338; background: #fbf0ec; border: 1px solid #e6c8be; border-radius: 8px; font-size: 12px; }
