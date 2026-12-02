@@ -110,13 +110,17 @@ function parseRouteHash(hash: string): AppRoute | null {
   const mode = query.get("mode");
   if (decoded.length === 0) return { kind: "browser" };
   if (decoded[0] === "set" && decoded[1]) return { kind: "set", setId: decoded[1] };
-  if (decoded[0] === "edit" && decoded[1]) return {
-    kind: "editor", workspace: decoded[1],
-    section: decoded[2] as DetailSection | undefined,
-    key: decoded[3],
-    step: step !== undefined && Number.isFinite(step) ? Math.max(0, step) : undefined,
-    mode: mode === "guided" || mode === "full" ? mode : undefined
-  };
+  if (decoded[0] === "edit" && decoded[1]) {
+    const section = decoded[2];
+    if (section && !SECTIONS.includes(section as DetailSection)) return null;
+    return {
+      kind: "editor", workspace: decoded[1],
+      section: section as DetailSection | undefined,
+      key: decoded[3],
+      step: step !== undefined && Number.isFinite(step) ? Math.max(0, step) : undefined,
+      mode: mode === "guided" || mode === "full" ? mode : undefined
+    };
+  }
   return null;
 }
 
@@ -403,9 +407,11 @@ async function openTabTarget(container: HTMLElement, state: AppState, setId: str
 function addEditorTab(state: AppState, setId: string, tab: EditorTabState): void {
   const current = state.tabs[setId] ?? [];
   const index = current.findIndex(item => item.section === tab.section && item.key === tab.key);
-  // An existing tab keeps its slot; only genuinely new records are appended.
+  // An existing tab keeps its slot and its human label; only new records are appended.
   const next = index < 0 ? [...current, tab]
-    : current.map((item, position) => position === index ? { ...item, ...tab } : item);
+    : current.map((item, position) => position === index
+      ? { ...item, ...tab, label: tab.label && tab.label !== tab.key ? tab.label : item.label }
+      : item);
   syncEditorTabs(state, setId, next);
 }
 
@@ -503,25 +509,29 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
 
 /** Replaces the set's local authoring state with a fresh cloud copy. */
 async function resetSetFromCloud(container: HTMLElement, state: AppState, setId: string, published: boolean): Promise<boolean> {
-  let draft: ContentSetDocument | null;
-  if (published) draft = await fetchPublishedAsDraft(state, setId);
-  else {
-    const loaded = await requestJson<{ draft: ContentSetDocument }>(
-      "/v1/editor/mission-sets/" + encodeURIComponent(setId));
-    draft = loaded.draft;
+  try {
+    let draft: ContentSetDocument | null;
+    if (published) draft = await fetchPublishedAsDraft(state, setId);
+    else {
+      const loaded = await requestJson<{ draft: ContentSetDocument }>(
+        "/v1/editor/mission-sets/" + encodeURIComponent(setId));
+      draft = loaded.draft;
+    }
+    if (!draft) return false;
+    clearWorkspace(setId);
+    state.pending = state.pending.filter(item => item.setId !== setId);
+    state.tabs = { ...state.tabs, [setId]: [] };
+    state.draft = structuredClone(draft);
+    state.dirty = false;
+    state.baseline = structuredClone(draft);
+    state.validation = validateContentSet(state.draft, state.capabilities);
+    persistLocal(state);
+    syncSession(state);
+    renderSetView(container, state);
+    return true;
+  } catch {
+    return false;
   }
-  if (!draft) return false;
-  clearWorkspace(setId);
-  state.pending = state.pending.filter(item => item.setId !== setId);
-  state.tabs = { ...state.tabs, [setId]: [] };
-  state.draft = structuredClone(draft);
-  state.dirty = false;
-  state.baseline = structuredClone(draft);
-  state.validation = validateContentSet(state.draft, state.capabilities);
-  persistLocal(state);
-  syncSession(state);
-  renderSetView(container, state);
-  return true;
 }
 
 function recordExists(entry: LastEdited): boolean {
@@ -659,6 +669,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
         state.setId = setId;
         state.draft = record.draft;
         state.draftVersion = record.draftVersion;
+        state.validation = validateContentSet(state.draft, state.capabilities);
         await saveDraft(state);
       }
       renderBrowser(container, state);
@@ -679,6 +690,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     state.setId = setId;
     state.draft = record.draft;
     state.draftVersion = record.draftVersion;
+    state.validation = validateContentSet(state.draft, state.capabilities);
     void publishDraft(state).then(() => {
       renderBrowser(container, state);
       flashStatus(container, state);
@@ -701,6 +713,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
         state.setId = setId;
         state.draft = record.draft;
         state.draftVersion = record.draftVersion;
+        state.validation = validateContentSet(state.draft, state.capabilities);
         await publishDraft(state);
       }
       renderBrowser(container, state);
@@ -715,11 +728,11 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
   container.querySelectorAll<HTMLElement>("[data-open]").forEach(button => button.addEventListener("click", () => {
     void openSet(container, state, button.dataset.open!);
   }));
-  container.querySelector<HTMLElement>("[data-continue-edit]")?.addEventListener("click", event => {
+  container.querySelectorAll<HTMLElement>("[data-continue-edit]").forEach(button => button.addEventListener("click", event => {
     const value = (event.currentTarget as HTMLElement).dataset.continueEdit ?? "";
     const [workspace, section, key] = value.split("|");
     void continueEditing(container, state, { workspace, section: section as DetailSection, key });
-  });
+  }));
   container.querySelectorAll<HTMLElement>("[data-rename]").forEach(button => button.addEventListener("click", () => {
     void renameSet(container, state, button.dataset.rename!);
   }));
@@ -859,7 +872,8 @@ function createLocalRecord(section: DetailSection, id: string, name: string): Re
       startingLives: 3, startingSardines: 10, startingNodeCount: 12, playerFactionId: "",
       factionSelectionEnabled: true, battleShopEnabled: true, shopPoolKinds: ["Unit"],
       questNodeCountPerRandomFloor: 2, shopNodeCountPerRandomFloor: 3, nodeGrowthPerFloor: 2,
-      continueWithGeneratedFloors: false, sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1
+      continueWithGeneratedFloors: false, sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1,
+      blessingsEnabled: true, restoreArmyAfterLoss: true
     }
   };
 }
@@ -1298,6 +1312,7 @@ async function renameSet(container: HTMLElement, state: AppState, setId: string)
     }
     records[setId] = { draft, draftVersion: version, publishedPackageId: summary?.publishedPackageId };
     localStorage.setItem(localKey(), JSON.stringify(records));
+    clearWorkspace(setId);
     state.status = "Renamed to " + name + ".";
     await refreshSets(state);
   } catch (error) {
@@ -1326,6 +1341,7 @@ async function deleteSet(container: HTMLElement, state: AppState, setId: string)
     state.status = state.status || "Unpublished " + setId + "; revisions are kept and can be restored.";
   } else {
     delete records[setId];
+    clearWorkspace(setId);
     try {
       localStorage.setItem(localKey(), JSON.stringify(records));
     } catch {
@@ -1500,21 +1516,13 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       const dialog = document.querySelector<HTMLDialogElement>("#discard-dialog");
       if (!dialog || dialog.returnValue !== "confirm") return;
       const setId = state.setId;
-      state.pending = state.pending.filter(item => item.setId !== setId);
-      const workspace = loadWorkspace(setId, state.draft, state.capabilities);
-      saveWorkspaceForSet(setId, workspace);
-      const revertPublished = document.querySelector<HTMLInputElement>("[data-discard-unpublished]")?.checked;
-      if (revertPublished) {
-        const published = await fetchPublishedAsDraft(state, setId);
-        if (published) {
-          state.draft = published;
-          state.dirty = true;
-          await saveDraft(state);
-          markSetPublished(state, setId);
-        }
+      const revertPublished = document.querySelector<HTMLInputElement>("[data-discard-unpublished]")?.checked === true;
+      // Always reload the authoritative draft so local edits cannot survive the discard.
+      const ok = await resetSetFromCloud(container, state, setId, revertPublished);
+      if (!ok) {
+        state.status = "Could not reload the set from the backend.";
+        renderSetView(container, state);
       }
-      syncSession(state);
-      renderSetView(container, state);
     })();
   });
   container.querySelector<HTMLElement>("[data-back-browser]")?.addEventListener("click", () => {
@@ -1680,6 +1688,8 @@ async function saveDraft(state: AppState): Promise<string> {
       return state.status;
     }
     state.draftVersion = result.draftVersion;
+    state.dirty = false;
+    state.baseline = structuredClone(state.draft);
     state.status = "Saved changes to " + state.setId + " (v" + result.draftVersion + "). Publish to make them live for players.";
     markWorkspaceSynced(state.setId, state.draftVersion);
     markSetSaved(state, state.setId);
@@ -1708,7 +1718,7 @@ async function publishDraft(state: AppState): Promise<string> {
   }
   if (state.pending.some(item => item.setId === state.setId)) {
     const saved = await saveDraft(state);
-    if (!saved.startsWith("Saved changes")) return saved;
+    if (saved.startsWith("Draft conflict") || saved.startsWith("Fix the validation") || saved.startsWith("Upload failed")) return saved;
   }
   try {
     const result = await requestJson<{ packageId: string; contentHash?: string }>(
@@ -1718,6 +1728,8 @@ async function publishDraft(state: AppState): Promise<string> {
     state.publishedPackageId = result.packageId;
     savePublishedSnapshot(state.setId, state.draft);
     markSetPublished(state, state.setId);
+    state.dirty = false;
+    state.baseline = structuredClone(state.draft);
     state.status = "Published " + result.packageId + "." +
       (result.contentHash && !result.contentHash.startsWith(result.packageId.split("-").at(-1) ?? "")
         ? " The editor's local copy differs from the server draft; reopen the set to compare."

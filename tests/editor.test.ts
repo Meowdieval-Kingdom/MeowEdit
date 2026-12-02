@@ -257,7 +257,8 @@ describe("editor", () => {
         factionSelectionEnabled: true, battleShopEnabled: true, shopPoolKinds: ["Unit"],
         questNodeCountPerRandomFloor: 2, shopNodeCountPerRandomFloor: 3,
         nodeGrowthPerFloor: 2, continueWithGeneratedFloors: false,
-        sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1
+        sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1,
+        blessingsEnabled: true, restoreArmyAfterLoss: true
       },
       events: [{ id: "event-1", trigger: "mission-start", actions: [
         { kind: "replace-player-army", armyId: "test-army" }

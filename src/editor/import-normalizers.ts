@@ -173,7 +173,9 @@ export function normalizeMission(value: unknown, idFactory: IdFactory = createKe
       questNodeCountPerRandomFloor: Number(raw.settings?.questNodeCountPerRandomFloor ?? 2),
       shopNodeCountPerRandomFloor: Number(raw.settings?.shopNodeCountPerRandomFloor ?? 3),
       nodeGrowthPerFloor: Number(raw.settings?.nodeGrowthPerFloor ?? 2),
-      continueWithGeneratedFloors: raw.settings?.continueWithGeneratedFloors === true
+      continueWithGeneratedFloors: raw.settings?.continueWithGeneratedFloors === true,
+      blessingsEnabled: raw.settings?.blessingsEnabled !== false,
+      restoreArmyAfterLoss: raw.settings?.restoreArmyAfterLoss !== false
     }
   };
 }

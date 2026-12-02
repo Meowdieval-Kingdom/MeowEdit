@@ -285,6 +285,10 @@ export interface MissionSettings {
   sardinePayoutEnabled: boolean;
   sardinePayoutBase: number;
   sardinePayoutPerFloor: number;
+  /** Whether generated reward nodes can offer blessings. */
+  blessingsEnabled: boolean;
+  /** Whether the player's army is restored after a lost battle. */
+  restoreArmyAfterLoss: boolean;
 }
 
 export type MissionEventTrigger = "mission-start" | "before-battle" | "after-battle" | "battle-lost" | "node-cleared";

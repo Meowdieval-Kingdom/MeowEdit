@@ -48,7 +48,8 @@ export function missionFixture(): MissionRecord {
     settings: { startingLives: 3, startingSardines: 10, startingNodeCount: 12, playerFactionId: "", factionSelectionEnabled: true, battleShopEnabled: true,
       shopPoolKinds: ["Unit", "Blessing", "Research", "SpellUnlock"],
       sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1,
-      questNodeCountPerRandomFloor: 2, shopNodeCountPerRandomFloor: 3, nodeGrowthPerFloor: 2, continueWithGeneratedFloors: false }
+      questNodeCountPerRandomFloor: 2, shopNodeCountPerRandomFloor: 3, nodeGrowthPerFloor: 2, continueWithGeneratedFloors: false,
+      blessingsEnabled: true, restoreArmyAfterLoss: true }
   };
 }
 

@@ -178,6 +178,9 @@ export function mountEditor(options: EditorMountOptions): void {
   activeEditorStep = options.initialStep ?? 0;
   lastNotifiedStep = -1;
   lastNotifiedMode = null;
+  lastReportedRecord = "";
+  armyAbilityFilters = { spells: "all", blessings: "all", curses: "all" };
+  armyAbilitySelections = { spells: "", blessings: "", curses: "" };
   selectedArmyPlacementId = null;
   selectedMissionFloorId = null;
   selectedMissionNodeId = null;
@@ -838,7 +841,7 @@ function addMission(): void {
       sardinePayoutEnabled: true, sardinePayoutBase: 10, sardinePayoutPerFloor: 1,
       shopPoolKinds: ["Unit", "Blessing", "Research", "SpellUnlock"],
       questNodeCountPerRandomFloor: 2, shopNodeCountPerRandomFloor: 3, nodeGrowthPerFloor: 2,
-      continueWithGeneratedFloors: false
+      continueWithGeneratedFloors: false, blessingsEnabled: true, restoreArmyAfterLoss: true
     }
   };
   workspace.missions.push(mission);

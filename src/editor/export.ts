@@ -1,4 +1,5 @@
 import { dialogueActionsForNode, type ArmyRecord, type MissionRecord, type DialogueRecord, type QuestRecord, type UnitRoster, type Workspace } from "./model";
+import { toContentSpeed } from "./convert";
 import { createStoredZip, type ZipEntry } from "./zip";
 
 const encoder = new TextEncoder();
@@ -8,7 +9,8 @@ function prettyJson(value: unknown): string {
 }
 
 function safeName(value: string): string {
-  return (value || "untitled").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "");
+  const cleaned = (value || "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "");
+  return cleaned || "untitled";
 }
 
 function dialogueWithExtensions(record: DialogueRecord): object {
@@ -20,11 +22,13 @@ function dialogueWithExtensions(record: DialogueRecord): object {
         continueTargetNodeId: _continueTargetNodeId,
         editorLabel: _editorLabel,
         editorPosition: _editorPosition,
+        originalTextSpeed,
         ...gameNode
       } = node;
       const isDefaultContinue = node.actions.length === 0;
       return {
         ...gameNode,
+        textSpeed: originalTextSpeed ?? toContentSpeed(String(node.textSpeed), record.sequence.defaultCharactersPerSecond),
         actions: dialogueActionsForNode(record.sequence, node).map(action => {
           const meowEdit = {
             ...(action.decision ? { decision: action.decision } : {}),

@@ -43,7 +43,7 @@ function speedToV1(value: number): string {
   return value >= 60 ? "fast" : value <= 20 ? "slow" : "default";
 }
 
-function toContentSpeed(value: string, base: number): number {
+export function toContentSpeed(value: string, base: number): number {
   return value === "fast" ? base * 1.5 : value === "slow" ? base * 0.5 : base;
 }
 
@@ -74,7 +74,7 @@ export function draftToWorkspace(
 ): Workspace {
   const dialogues: DialogueRecord[] = draft.dialogues.map(doc => {
     return {
-      key: doc.sequenceId, sequenceIdAuto: true,
+      key: doc.sequenceId, sequenceIdAuto: false,
       sequence: {
         schemaVersion: 1,
         sequenceId: doc.sequenceId,
@@ -145,7 +145,7 @@ export function draftToWorkspace(
       ...(doc.speakerAnimSpeed ? { speakerAnimSpeed: doc.speakerAnimSpeed } : {})
     };
     return {
-      key: doc.id, idAuto: true, definition,
+      key: doc.id, idAuto: false, definition,
       extraDialogueLinks: {
         offer: (ext.dialogueLinks?.offer ?? []).map(item => item.id).filter(Boolean),
         active: (ext.dialogueLinks?.active ?? []).map(item => item.id).filter(Boolean),
@@ -196,7 +196,7 @@ export function draftToWorkspace(
 
   const armies: ArmyRecord[] = draft.armies.map(doc => {
     return {
-      key: doc.id, id: doc.id, idAuto: true, name: text(doc.name), previewFloor: 1,
+      key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), previewFloor: 1,
       units: doc.units.map((unit, index) => ({
         id: `placement-${index}`, unitId: ref(unit.unitId),
         x: unit.x, y: unit.y, spellIds: unit.spellIds.map(item => item.id)
@@ -212,7 +212,7 @@ export function draftToWorkspace(
   });
 
   const missions: MissionRecord[] = draft.missions.map(doc => ({
-    key: doc.id, id: doc.id, idAuto: true, name: text(doc.name), description: text(doc.description),
+    key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), description: text(doc.description),
     boardPreviewUnitId: ref(doc.boardPreviewUnitId),
     questIds: doc.questIds.map(item => item.id),
     floors: doc.floors.map(floor => ({
@@ -257,7 +257,9 @@ export function draftToWorkspace(
       continueWithGeneratedFloors: doc.settings.continueWithGeneratedFloors,
       sardinePayoutEnabled: doc.settings.sardinePayoutEnabled ?? true,
       sardinePayoutBase: doc.settings.sardinePayoutBase ?? 10,
-      sardinePayoutPerFloor: doc.settings.sardinePayoutPerFloor ?? 1
+      sardinePayoutPerFloor: doc.settings.sardinePayoutPerFloor ?? 1,
+      blessingsEnabled: doc.settings.blessingsEnabled ?? true,
+      restoreArmyAfterLoss: doc.settings.restoreArmyAfterLoss ?? true
     }
   }));
 
@@ -287,13 +289,11 @@ export function workspaceToDraft(
   workspace: Workspace,
   capabilities: GameCapabilities
 ): void {
-  const firstUnit = capabilities.ids.units[0] ?? "unit";
   const firstFaction = capabilities.ids.factions[0] ?? "faction";
   const firstSpell = capabilities.ids.spells[0] ?? "spell";
   const firstBlessing = capabilities.ids.blessings[0] ?? "blessing";
-  const firstArmy = workspace.armies[0]?.id ?? firstUnit;
-  const firstQuest = workspace.quests[0]?.definition.id ?? firstArmy;
-  const refTo = (id: string, fallback: string) => namedRef(id || fallback);
+  // Empty optional refs use the game's "none" sentinel instead of inventing an id.
+  const refTo = (id: string, _fallback: string) => namedRef(id || "none");
   const optional = (id: string) => id ? namedRef(id) : undefined;
   draft.dialogues = workspace.dialogues.map(record => {
     const sequence = record.sequence;
@@ -317,7 +317,7 @@ export function workspaceToDraft(
         id: node.id, headline: localized(node.headline),
         textSpeed: node.originalTextSpeed ?? toContentSpeed(String(node.textSpeed), sequence.defaultCharactersPerSecond),
         speakers: node.speakers.map(speaker => ({
-          id: speaker.id, unitId: refTo(speaker.unitId, firstUnit), displayName: localized(speaker.displayName),
+          id: speaker.id, unitId: namedRef(speaker.unitId), displayName: localized(speaker.displayName),
           side: speaker.side === "right" ? "right" : "left", mood: speaker.mood,
           ...(speedToDoc(speaker.defaultSpeed) ? { defaultSpeed: speedToDoc(speaker.defaultSpeed) } : {}),
           ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
@@ -390,7 +390,7 @@ export function workspaceToDraft(
           countEvent: ext.timer.countEvent, paymentResource: "sardines",
           paymentAmount: ext.timer.paymentAmount, paymentCompletesImmediately: ext.timer.paymentCompletesImmediately,
           completionEffects: ext.timer.completionEffects.map(effect => ({
-            kind: effect.kind, targetId: refTo(effect.targetId, firstQuest), label: localized(effect.label)
+            kind: effect.kind, targetId: refTo(effect.targetId, "none"), label: localized(effect.label)
           }))
         },
         completionEffects: ext.completionEffects.map(effect => ({
@@ -401,10 +401,10 @@ export function workspaceToDraft(
         })),
         battleTargets: ext.battleTargets.map(target => ({
           id: target.id, label: localized(target.label), nodeKind: target.nodeKind,
-          floorOffset: target.floorOffset, armyId: refTo(target.armyId, firstArmy)
+          floorOffset: target.floorOffset, armyId: refTo(target.armyId, "none")
         })),
         killCount: ext.killCount ? {
-          targetKind: ext.killCount.targetKind, targetId: refTo(ext.killCount.targetId, firstUnit), count: ext.killCount.count
+          targetKind: ext.killCount.targetKind, targetId: refTo(ext.killCount.targetId, "none"), count: ext.killCount.count
         } : null,
         minimumNodeDistances: ext.minimumNodeDistances.map(rule => ({
           id: rule.id, fromNodeKind: rule.fromNodeKind, toNodeKind: rule.toNodeKind, minimumHops: rule.minimumHops
@@ -417,7 +417,7 @@ export function workspaceToDraft(
     return {
       schemaVersion: 2, id: record.id, name: localized(record.name),
       units: record.units.map(unit => ({
-        unitId: refTo(unit.unitId, firstUnit), x: unit.x, y: unit.y,
+        unitId: refTo(unit.unitId, "none"), x: unit.x, y: unit.y,
         spellIds: unit.spellIds.map(id => refTo(id, firstSpell))
       })),
       spellIds: record.spellIds.map(id => refTo(id, firstSpell)),
@@ -429,7 +429,6 @@ export function workspaceToDraft(
     } as ContentSetDocument["armies"][number];
   });
 
-  const oldMissions = new Map(draft.missions.map(doc => [doc.id, doc]));
   draft.missions = workspace.missions.map(record => {
     const events: MissionEvent[] = record.events.map(event => ({
       id: event.id, trigger: event.trigger,
@@ -444,27 +443,27 @@ export function workspaceToDraft(
         parameters: Object.entries(action)
           .filter(([key]) => key !== "kind")
           .map(([key, value]) => key === "armyId"
-            ? { key: "army", value: refTo(String(value ?? ""), firstArmy) }
+            ? { key: "army", value: refTo(String(value ?? ""), "none") }
             : { key, value })
       }))
     }));
     return {
       schemaVersion: 2, id: record.id, name: localized(record.name), description: localized(record.description),
-      boardPreviewUnitId: refTo(record.boardPreviewUnitId ?? "", firstUnit),
-      questIds: record.questIds.map(id => refTo(id, firstQuest)),
+      boardPreviewUnitId: refTo(record.boardPreviewUnitId ?? "", "none"),
+      questIds: record.questIds.map(id => refTo(id, "none")),
       floors: record.floors.map(floor => ({
         id: floor.id, number: floor.number, mode: floor.mode,
-        questPoolMode: floor.questPoolMode, questPoolIds: floor.questPoolIds.map(id => refTo(id, firstQuest)),
+        questPoolMode: floor.questPoolMode, questPoolIds: floor.questPoolIds.map(id => refTo(id, "none")),
         shopPoolMode: floor.shopPoolMode, shopPoolKinds: [...floor.shopPoolKinds], shopLevel: floor.shopLevel,
         randomSettings: { ...floor.randomSettings },
         nodes: floor.nodes.map(node => ({
           id: node.id, label: localized(node.label), kind: node.kind, x: node.x, y: node.y,
-          armyId: refTo(node.armyId, firstArmy), questId: refTo(node.questId, firstQuest),
+          armyId: refTo(node.armyId, "none"), questId: refTo(node.questId, "none"),
           enemyFactionId: refTo(node.enemyFactionId, firstFaction), rewardKind: node.rewardKind,
-          rewardAmount: node.rewardAmount, rewardContentId: refTo(node.rewardContentId, firstQuest),
+          rewardAmount: node.rewardAmount, rewardContentId: refTo(node.rewardContentId, "none"),
           shopOfferMode: node.shopOfferMode,
           shopOffers: node.shopOffers.map(offer => ({
-            kind: offer.kind, contentId: refTo(offer.contentId, firstQuest), price: offer.price
+            kind: offer.kind, contentId: refTo(offer.contentId, "none"), price: offer.price
           }))
         })),
         routes: floor.routes.map(route => ({ ...route }))
@@ -484,9 +483,12 @@ export function workspaceToDraft(
         sardinePayoutEnabled: record.settings.sardinePayoutEnabled,
         sardinePayoutBase: record.settings.sardinePayoutBase,
         sardinePayoutPerFloor: record.settings.sardinePayoutPerFloor,
-        blessingsEnabled: oldMissions.get(record.key)?.settings.blessingsEnabled ?? true,
-        restoreArmyAfterLoss: oldMissions.get(record.key)?.settings.restoreArmyAfterLoss ?? true
+        blessingsEnabled: record.settings.blessingsEnabled,
+        restoreArmyAfterLoss: record.settings.restoreArmyAfterLoss
       }
     } as ContentSetDocument["missions"][number];
   });
+  // Keep missionOrder in lockstep with the authored mission list so a delete cannot
+  // leave a dangling id that blocks publish.
+  draft.set.missionOrder = workspace.missions.map(record => record.id);
 }
