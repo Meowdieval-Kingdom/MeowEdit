@@ -2280,29 +2280,52 @@ export function setGuidedContextUnmuted(value: boolean): void { guidedContextUnm
 let guidedFinalStepActive = true;
 export function setScratchMode(value: boolean): void { scratchMode = value; }
 
+export interface RenderAppOptions {
+  step?: number;
+  mode?: EditorMode;
+  selectedArmyPlacementId?: string | null;
+  missionViewState?: MissionViewState;
+  relatedReturnState?: RelatedEditorReturnState;
+  armyCatalogKind?: ArmyCatalogKind;
+  helpVisible?: boolean;
+  cellFocus?: { abilityId: string | null; region: "boon" | "bane" };
+  abilityFilters?: ArmyAbilityFilters;
+  abilityCategory?: ArmyAbilityKind;
+  abilitySelections?: ArmyAbilitySelections;
+  selectedMissionEventId?: string | null;
+  publishAllowed?: boolean;
+  questLibrary?: QuestLibraryEntry[];
+  editorTabs?: Array<{ section: string; key: string; label: string }>;
+  activeTabKey?: string;
+  canSave?: boolean;
+}
+
 export function renderApp(
   workspace: Workspace,
   roster: UnitRoster,
   catalog: ArmyCatalog,
   allIssues: ValidationIssue[],
-  activeEditorStep = 0,
-  editorMode: EditorMode = "guided",
-  selectedArmyPlacementId: string | null = null,
-  missionViewState: MissionViewState = { selectedFloorId: null, selectedNodeId: null, interactionMode: "select", nodeKind: "Battle", addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null },
-  relatedReturnState?: RelatedEditorReturnState,
-  armyCatalogKind: ArmyCatalogKind = "units",
-  helpVisible = false,
-  cellFocus?: { abilityId: string | null; region: "boon" | "bane" },
-  abilityFilters: ArmyAbilityFilters = defaultArmyAbilityFilters,
-  abilityCategory: ArmyAbilityKind = "spells",
-  abilitySelections: ArmyAbilitySelections = defaultArmyAbilitySelections,
-  selectedMissionEventId: string | null = null,
-  publishAllowed = true,
-  questLibrary: QuestLibraryEntry[] = [],
-  editorTabs: Array<{ section: string; key: string; label: string }> = [],
-  activeTabKey = "",
-  canSave = true
+  options: RenderAppOptions = {}
 ): string {
+  const {
+    step: activeEditorStep = 0,
+    mode: editorMode = "guided",
+    selectedArmyPlacementId = null,
+    missionViewState = { selectedFloorId: null, selectedNodeId: null, interactionMode: "select", nodeKind: "Battle", addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null },
+    relatedReturnState,
+    armyCatalogKind = "units",
+    helpVisible = false,
+    cellFocus,
+    abilityFilters = defaultArmyAbilityFilters,
+    abilityCategory = "spells",
+    abilitySelections = defaultArmyAbilitySelections,
+    selectedMissionEventId = null,
+    publishAllowed = true,
+    questLibrary = [],
+    editorTabs = [],
+    activeTabKey = "",
+    canSave = true
+  } = options;
   guidedFinalStepActive = editorMode === "full";
   const item = selectedItem(workspace);
   const guidedCompact = editorMode === "guided" && item !== null;

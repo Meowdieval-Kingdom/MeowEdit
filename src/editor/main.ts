@@ -412,20 +412,36 @@ function render(): void {
     guidedContextUnlocked = false;
     setGuidedContextUnmuted(false);
   } else setGuidedContextUnmuted(guidedContextUnlocked);
-  root!.innerHTML = renderApp(workspace, roster, armyCatalog, issues, activeEditorStep, editorMode, selectedArmyPlacementId, {
-    selectedFloorId: selectedMissionFloorId,
-    selectedNodeId: selectedMissionNodeId,
-    interactionMode: missionInteractionMode,
-    nodeKind: missionNodeKindDraft,
-    addMenuOpen: missionAddMenuOpen,
-    pendingPlugFromId: pendingMissionPlugFromId,
-    selectedRouteId: selectedMissionRouteId
-  }, returnContext ? {
-    parent: returnContext.parentType === "mission" ? "Mission" : "Quest",
-    label: returnContext.returnLabel
-  } : undefined, armyCatalogKind, helpVisible, { abilityId: selectedArmyBattlefieldEffectId, region: selectedArmyCellRegion }, armyAbilityFilters, armyAbilityCategory, armyAbilitySelections, selectedMissionEventId,
-    (mountOptions?.canPublishEditor?.() ?? true) && !isScratch(), questLibrary(),
-    mountOptions?.tabs ?? [], mountOptions?.activeTabKey ?? "", isScratch() || hasUnsyncedWorkspace(mountOptions?.setId ?? ""));
+  root!.innerHTML = renderApp(workspace, roster, armyCatalog, issues, {
+    step: activeEditorStep,
+    mode: editorMode,
+    selectedArmyPlacementId,
+    missionViewState: {
+      selectedFloorId: selectedMissionFloorId,
+      selectedNodeId: selectedMissionNodeId,
+      interactionMode: missionInteractionMode,
+      nodeKind: missionNodeKindDraft,
+      addMenuOpen: missionAddMenuOpen,
+      pendingPlugFromId: pendingMissionPlugFromId,
+      selectedRouteId: selectedMissionRouteId
+    },
+    relatedReturnState: returnContext ? {
+      parent: returnContext.parentType === "mission" ? "Mission" : "Quest",
+      label: returnContext.returnLabel
+    } : undefined,
+    armyCatalogKind,
+    helpVisible,
+    cellFocus: { abilityId: selectedArmyBattlefieldEffectId, region: selectedArmyCellRegion },
+    abilityFilters: armyAbilityFilters,
+    abilityCategory: armyAbilityCategory,
+    abilitySelections: armyAbilitySelections,
+    selectedMissionEventId,
+    publishAllowed: (mountOptions?.canPublishEditor?.() ?? true) && !isScratch(),
+    questLibrary: questLibrary(),
+    editorTabs: mountOptions?.tabs ?? [],
+    activeTabKey: mountOptions?.activeTabKey ?? "",
+    canSave: isScratch() || hasUnsyncedWorkspace(mountOptions?.setId ?? "")
+  });
   const appLayout = root!.querySelector<HTMLElement>(".app-layout");
   appLayout?.classList.toggle("context-collapsed", contextCollapsed);
   appLayout?.classList.toggle("is-sidebar-collapsed", sidebarCollapsed);

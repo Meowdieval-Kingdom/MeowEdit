@@ -20,7 +20,7 @@ describe("editor rendering", () => {
   it("renders replacement and selected-unit spell controls for the current field", () => {
     const workspace = workspaceFixture();
     workspace.armies[0].units[0].spellIds = ["fireball"];
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full", "placement-1");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: "placement-1" });
     expect(html).toContain("Replace selected field");
     expect(html).toContain('data-action="replace-army-placement"');
     expect(html).toContain('id="army-unit-spell-picker"');
@@ -39,12 +39,12 @@ describe("editor rendering", () => {
     workspace.selectedType = "army";
     workspace.selectedKey = workspace.armies[0].key;
 
-    const name = dom(renderApp(workspace, rosterFixture, catalog, [], 0, "guided"));
+    const name = dom(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" }));
     expect(name.textContent).toContain("Army name");
     expect(name.querySelector("#army-unit-picker")).toBeNull();
     expect(name.querySelector("[data-army-grid]")).toBeNull();
 
-    const units = dom(renderApp(workspace, rosterFixture, catalog, [], 1, "guided"));
+    const units = dom(renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided" }));
     expect(units.textContent).toContain("Choose units");
     expect(units.querySelector("[data-army-grid]")).toBeNull();
     expect(units.querySelector('[aria-label="Catalog type"]')).not.toBeNull();
@@ -56,14 +56,14 @@ describe("editor rendering", () => {
     expect(units.querySelector(".army-stats-portrait")).not.toBeNull();
     expect(units.querySelectorAll(".army-stats-card")).toHaveLength(1);
 
-    const position = dom(renderApp(workspace, rosterFixture, catalog, [], 2, "guided", "placement-1"));
+    const position = dom(renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided", selectedArmyPlacementId: "placement-1" }));
     expect(position.querySelector("[data-army-grid]")).not.toBeNull();
     expect(position.querySelector("[data-army-placement]")?.getAttribute("aria-label")).toContain("Drag to move");
     expect(position.querySelector("[data-army-placement]")).not.toBeNull();
     expect(position.querySelector('img[src="./avatars/Peasants-Fighter-1.png"]')).not.toBeNull();
     expect(position.querySelectorAll(".army-stats-card")).toHaveLength(1);
 
-    const advanced = dom(renderApp(workspace, rosterFixture, catalog, [], 2, "full", "placement-1"));
+    const advanced = dom(renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "full", selectedArmyPlacementId: "placement-1" }));
     expect(advanced.querySelectorAll(".army-stats-card")).toHaveLength(1);
 
     const building = renderArmyEntityPreview(catalog, "Peasants/Chapel/1", 1, "buildings");
@@ -77,7 +77,7 @@ describe("editor rendering", () => {
   });
 
   it("keeps browsing in the top bar and transfer actions out of it", () => {
-    const root = dom(renderApp(workspaceFixture(), rosterFixture, catalog, [], 0, "full"));
+    const root = dom(renderApp(workspaceFixture(), rosterFixture, catalog, [], { step: 0, mode: "full" }));
     const topbar = root.querySelector(".topbar")!;
 
     expect(root.querySelector(".sidebar")).toBeNull();
@@ -97,22 +97,22 @@ describe("editor rendering", () => {
     workspace.selectedType = "army";
     workspace.selectedKey = army.key;
 
-    const spells = renderApp(workspace, rosterFixture, catalog, [], 3, "guided");
+    const spells = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided" });
     expect(spells).toContain('class="army-context-muted"');
     expect(spells).toContain('title="Deals fire damage to nearby enemies.');
     expect(spells).toContain('id="army-spell-preview"');
-    const blessings = renderApp(workspace, rosterFixture, catalog, [], 4, "guided");
+    const blessings = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "guided" });
     expect(blessings).toContain('id="army-blessing-preview"');
     expect(blessings).toContain("Boosts armor for the battle.");
 
     army.blessingIds.push("picked-column", "cell-curse");
-    const focusedBlessing = renderApp(workspace, rosterFixture, catalog, [], 4, "guided");
+    const focusedBlessing = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "guided" });
     expect(focusedBlessing).toContain('data-action="configure-battlefield-effect"');
     expect(focusedBlessing).toContain('data-kind="blessings" data-filter="field"');
     expect(focusedBlessing).toContain("Field effects · 2");
     expect(focusedBlessing).toContain('class="army-chip-area">Choose a lane</small>');
     expect(focusedBlessing).toContain("FIELD · Choose a lane");
-    const curses = renderApp(workspace, rosterFixture, catalog, [], 5, "guided");
+    const curses = renderApp(workspace, rosterFixture, catalog, [], { step: 5, mode: "guided" });
     expect(curses).toContain('id="army-curse-preview"');
     expect(curses).toContain("Cracked Front");
     expect(curses).toContain("Curse");
@@ -120,8 +120,7 @@ describe("editor rendering", () => {
     expect(curses).toContain("Field effects · 1");
     expect(curses).toContain("FIELD · Back row · Bane: Front row");
 
-    const cellFocus = renderApp(workspace, rosterFixture, catalog, [], 4, "guided", null, undefined, undefined, "units", false,
-      { abilityId: "picked-column", region: "boon" });
+    const cellFocus = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "guided", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, cellFocus: { abilityId: "picked-column", region: "boon" } });
     expect(cellFocus).toContain('role="dialog" aria-modal="true" aria-label="Configure battlefield fields"');
     expect(cellFocus).toContain("Enemy side →");
     expect(cellFocus).toContain('data-action="pick-cell-blessing-lane"');
@@ -141,26 +140,26 @@ describe("editor rendering", () => {
     workspace.selectedType = "dialogue";
     workspace.selectedKey = workspace.dialogues[0].key;
 
-    const guided = renderApp(workspace, rosterFixture, catalog, [], 1, "guided");
+    const guided = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided" });
     expect(guided).toContain('class="guided-intro help-copy"');
     expect(guided).toContain('data-action="toggle-help"');
     expect(guided).toContain('aria-pressed="false"');
     expect(guided).not.toContain("Draft saved");
     expect(guided.match(/data-action="toggle-help"/g)).toHaveLength(1);
 
-    const guidedHelp = renderApp(workspace, rosterFixture, catalog, [], 1, "guided", null, undefined, undefined, "units", true);
+    const guidedHelp = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: true });
     expect(guidedHelp).toContain('class="app-shell guided-shell help-visible"');
     expect(guidedHelp).toContain('aria-pressed="true"');
     expect(guidedHelp).toContain("Hide help");
 
-    const advancedHelp = renderApp(workspace, rosterFixture, catalog, [], 1, "full", null, undefined, undefined, "units", true);
+    const advancedHelp = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: true });
     expect(advancedHelp).toContain('class="app-shell help-visible"');
     expect(advancedHelp).toContain('class="help-copy"');
 
     const missionWorkspace = workspaceFixture();
     missionWorkspace.selectedType = "mission";
     missionWorkspace.selectedKey = missionWorkspace.missions[0].key;
-    const missionStart = renderApp(missionWorkspace, rosterFixture, catalog, [], 0, "guided");
+    const missionStart = renderApp(missionWorkspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
     expect(missionStart).toContain('id="mission-step-title">Name</h1>');
     expect(missionStart).toContain('data-action="toggle-step-list"');
     expect(missionStart).toContain('data-action="editor-next"');
@@ -169,7 +168,7 @@ describe("editor rendering", () => {
     const armyWorkspace = workspaceFixture();
     armyWorkspace.selectedType = "army";
     armyWorkspace.selectedKey = armyWorkspace.armies[0].key;
-    expect(renderApp(armyWorkspace, rosterFixture, catalog, [], 0, "full")).toContain('class="army-data-note help-copy"');
+    expect(renderApp(armyWorkspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain('class="army-data-note help-copy"');
   });
 
   it("keeps the full mission editor compact and surfaces node events in context", () => {
@@ -180,7 +179,7 @@ describe("editor rendering", () => {
     mission.questIds = ["test-quest"];
     mission.events = [{ id: "event-1", trigger: "node-cleared", floorNumber: 1, nodeId: "battle-a-1", actions: [] }];
     const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: "battle-a-1", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, view);
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
     expect(html).not.toContain("Available quests");
     expect(html).toContain("Mission events · 1");
     expect(html).toContain("Events on this node · 1");
@@ -194,7 +193,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "mission";
     workspace.selectedKey = workspace.missions[0].key;
     workspace.missions[0].questIds = ["test-quest"];
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     expect(html).toContain('class="context-sidebar"');
     expect(html).toContain('data-action="toggle-context"');
     expect(html).toContain('data-action="editor-switch-tab"');
@@ -210,8 +209,7 @@ describe("editor rendering", () => {
     workspace.quests[0].extension.dialogueLinks = {
       offer: "test-dialogue", active: "", failure: "", completion: ""
     };
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, undefined, undefined, "units", false,
-      undefined, undefined, undefined, undefined, undefined, true, [], [], "dialogue-key");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: "dialogue-key" });
     const start = html.indexOf('class="context-sidebar"');
     const context = html.slice(start, html.indexOf("</aside>", start));
     expect(context).toContain("Other content");
@@ -224,7 +222,7 @@ describe("editor rendering", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "dialogue";
     workspace.selectedKey = workspace.dialogues[0].key;
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "guided");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
     expect(html).toContain('class="guided-map-context"');
     expect(html.indexOf('class="guided-step-screen"')).toBeLessThan(html.indexOf('class="guided-map-context"'));
     expect(html).toContain('data-action="open-full-editor"');
@@ -234,8 +232,8 @@ describe("editor rendering", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    const guided = renderApp(workspace, rosterFixture, catalog, [], 2, "guided");
-    const advanced = renderApp(workspace, rosterFixture, catalog, [], 2, "full");
+    const guided = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided" });
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "full" });
     for (const html of [guided, advanced]) {
       expect(html).toContain("Node narrator unit (optional)");
       expect(html).toContain('data-bind="definition.mapNarratorUnitId"');
@@ -259,7 +257,7 @@ describe("editor rendering", () => {
         { kind: "restart-battle" }
       ]
     }];
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, undefined, undefined, "units", true);
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: true });
     expect(html).toContain("When a battle is lost");
     expect(html).toContain("＋ Second chance (dialogue + boost + retry)");
     expect(html).toContain('data-bind="events.0.actions.0.sequence"');
@@ -272,11 +270,10 @@ describe("editor rendering", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, undefined, undefined, "units", false,
-      undefined, undefined, undefined, undefined, undefined, true, [], [
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [
         { section: "quests", key: "quest-key", label: "Test Quest" },
         { section: "missions", key: "mission-key", label: "Test Mission" }
-      ], "quest-key");
+      ], activeTabKey: "quest-key" });
     expect(html).toContain('class="editor-tabs"');
     expect(html).toContain('data-action="editor-switch-tab"');
     expect(html).toContain('data-action="editor-close-tab"');
@@ -291,18 +288,18 @@ describe("editor rendering", () => {
     mission.questIds = ["test-quest"];
     mission.floors[0].mode = "authored";
     mission.floors[0].randomSettings.questNodeCount = 0;
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).not.toContain("Random quest pool");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).not.toContain("Random quest pool");
 
     mission.floors[0].mode = "mixed";
     mission.floors[0].randomSettings.questNodeCount = 2;
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain("Random quest pool");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain("Random quest pool");
   });
 
   it("shows granted blessing details for spells and lays out army panels side by side", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "army";
     workspace.selectedKey = workspace.armies[0].key;
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     expect(html).toContain('class="army-compact-panels"');
     const granting = catalog.spells.find(spell => JSON.stringify(spell.mechanics ?? {}).includes("GrantAbilitySpell"));
     if (granting) {
@@ -316,16 +313,16 @@ describe("editor rendering", () => {
     workspace.selectedType = "dialogue";
     workspace.selectedKey = workspace.dialogues[0].key;
     for (let step = 0; step < 4; step++) {
-      const guided = renderApp(workspace, rosterFixture, catalog, [], step, "guided");
+      const guided = renderApp(workspace, rosterFixture, catalog, [], { step: step, mode: "guided" });
       expect(guided).toContain("Dialogue map");
     }
-    const firstGuided = renderApp(workspace, rosterFixture, catalog, [], 0, "guided");
+    const firstGuided = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
     expect(firstGuided).toContain("Step 1 of 4");
     expect(firstGuided).toContain("When a different character takes over, add a new moment.");
     expect(firstGuided).not.toContain("Custom moment name (optional)");
     expect(firstGuided).toContain("Moment name (optional)");
     expect(firstGuided).not.toContain('data-guided-autofocus data-bind="nodes.0.editorLabel"');
-    const advanced = renderApp(workspace, rosterFixture, catalog, [], 0, "full");
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     for (const section of ["dialogue-sequence", "dialogue-moment", "dialogue-speakers", "dialogue-lines", "dialogue-choices", "dialogue-preview"]) {
       expect(advanced).toContain('id="' + section + '"');
       expect(advanced).toContain('data-section="' + section + '"');
@@ -350,7 +347,7 @@ describe("editor rendering", () => {
     army.units[0].unitId = "Missing/Fighter/1";
     workspace.armies = [army];
     workspace.selectedKey = army.key;
-    const html = renderApp(workspace, rosterFixture, realCatalog, [], 0, "full");
+    const html = renderApp(workspace, rosterFixture, realCatalog, [], { step: 0, mode: "full" });
     expect(html).toContain("army-grid-placement is-invalid");
     expect(html).toContain("Unknown unit");
     expect(html).toContain("pick a unit");
@@ -382,17 +379,17 @@ describe("editor rendering", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    for (let step = 0; step < 7; step++) expect(renderApp(workspace, rosterFixture, catalog, [], step, "guided")).toContain("Step " + (step + 1) + " of 7");
-    const speaker = renderApp(workspace, rosterFixture, catalog, [], 2, "guided");
+    for (let step = 0; step < 7; step++) expect(renderApp(workspace, rosterFixture, catalog, [], { step: step, mode: "guided" })).toContain("Step " + (step + 1) + " of 7");
+    const speaker = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided" });
     expect(speaker).toContain("Node narrator unit (optional)");
     expect(speaker).not.toContain('data-bind="definition.offerText"');
-    const offer = renderApp(workspace, rosterFixture, catalog, [], 3, "guided");
+    const offer = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided" });
     expect(offer).toContain('data-bind="definition.offerText"');
     expect(offer).not.toContain('data-bind="definition.activeText"');
-    const inProgress = renderApp(workspace, rosterFixture, catalog, [], 4, "guided");
+    const inProgress = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "guided" });
     expect(inProgress).toContain('data-bind="definition.activeText"');
     expect(inProgress).not.toContain('data-bind="definition.offerText"');
-    const advanced = renderApp(workspace, rosterFixture, catalog, [], 0, "full");
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     for (const section of ["details", "objective", "story", "reward", "dialogues", "progress", "effects", "review"]) {
       expect(advanced).toContain('id="quest-' + section + '"');
       expect(advanced).toContain('data-section="quest-' + section + '"');
@@ -403,7 +400,7 @@ describe("editor rendering", () => {
     expect(advanced).not.toContain("QUEST · ADVANCED");
     for (const objectiveKind of ["Escort", "Fetch", "KillCount", "ClearFloor", "Timer"] as const) {
       workspace.quests[0].definition.objectiveKind = objectiveKind;
-      expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain("What should the player do?");
+      expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain("What should the player do?");
     }
   });
 
@@ -418,7 +415,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "quest";
     workspace.selectedKey = quest.key;
 
-    const html = renderApp(workspace, rosterFixture, catalog, [], 6, "guided");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 6, mode: "guided" });
     expect(html).not.toContain("What the player experiences");
     expect(html).not.toContain("Follow the configured objective.");
     expect(html).toContain("2 × Sealed letter");
@@ -435,7 +432,7 @@ describe("editor rendering", () => {
     const quest = workspace.quests[0];
     workspace.selectedType = "quest";
     workspace.selectedKey = quest.key;
-    const renderSummary = () => renderApp(workspace, rosterFixture, catalog, [], 6, "guided");
+    const renderSummary = () => renderApp(workspace, rosterFixture, catalog, [], { step: 6, mode: "guided" });
 
     quest.definition.objectiveKind = "Escort";
     quest.definition.escortUnitId = "Peasants/Fighter/1";
@@ -473,7 +470,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "army";
     workspace.selectedKey = army.key;
 
-    const html = renderApp(workspace, rosterFixture, catalog, [], 6, "guided");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 6, mode: "guided" });
     expect(html).toContain("Spells by lineup entry");
     expect(html).toContain("Fighter: Fireball");
     expect(html).toContain("Chapel: Shield");
@@ -484,7 +481,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "mission";
     workspace.selectedKey = workspace.missions[0].key;
     const view = { selectedFloorId: workspace.missions[0].floors[0].id, selectedNodeId: "start", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
-    const advanced = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, view);
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
     expect(advanced).toContain('data-bind="boardPreviewUnitId"');
     expect(advanced).toContain('value="Peasants/Fighter/1"');
     expect(advanced).toContain("Use selected faction hero");
@@ -498,12 +495,12 @@ describe("editor rendering", () => {
     expect(advanced).not.toContain("MISSION · ADVANCED");
     expect(advanced).toContain('details class="mission-advanced-node" open');
     expect(advanced).not.toContain("Random quest pool");
-    const nameStep = renderApp(workspace, rosterFixture, catalog, [], 0, "guided", null, view);
+    const nameStep = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
     expect(nameStep).toContain("Step 1 of 8");
     expect(nameStep).toContain('data-bind="name"');
     expect(nameStep).not.toContain('data-mission-canvas');
     expect(nameStep).not.toContain('class="mission-settings-panel"');
-    const floorStep = renderApp(workspace, rosterFixture, catalog, [], 1, "guided", null, view);
+    const floorStep = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
     expect(floorStep).toContain("Step 2 of 8");
     expect(floorStep).toContain("Choose the boards");
     expect(floorStep).toContain("Place nodes and connect routes");
@@ -514,16 +511,16 @@ describe("editor rendering", () => {
     expect(floorStep).toContain("map distance 1 step");
     expect(floorStep).toContain("grid cell 0, 0");
     expect(floorStep).not.toContain('data-action="mission-connect-mode"');
-    const nodeStep = renderApp(workspace, rosterFixture, catalog, [], 2, "guided", null, view);
+    const nodeStep = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
     expect(nodeStep).toContain("Step 3 of 8");
     expect(nodeStep).toContain('data-action="mission-back-to-map"');
     expect(nodeStep).toContain('class="mission-node-layout"');
     expect(nodeStep).toContain('data-action="mission-back-to-map"');
     expect(nodeStep).toContain('data-mission-canvas');
-    expect(renderApp(workspace, rosterFixture, catalog, [], 3, "guided", null, view)).toContain("Find a quest");
-    expect(renderApp(workspace, rosterFixture, catalog, [], 7, "guided", null, view)).toContain("Review your mission");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided", selectedArmyPlacementId: null, missionViewState: view })).toContain("Find a quest");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 7, mode: "guided", selectedArmyPlacementId: null, missionViewState: view })).toContain("Review your mission");
     workspace.missions[0].floors[0].mode = "random";
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, view)).toContain("GENERATED BOARD");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view })).toContain("GENERATED BOARD");
   });
 
   it("renders mission event editing as an optional guided step and an advanced section", () => {
@@ -537,20 +534,20 @@ describe("editor rendering", () => {
     workspace.selectedKey = mission.key;
     const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: "start", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
 
-    const advanced = renderApp(workspace, rosterFixture, catalog, [], 0, "full", null, view);
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
     expect(advanced).toContain('id="mission-events"');
     expect(advanced).toContain('data-bind="events.0.trigger"');
     expect(advanced).toContain('data-bind="events.0.actions.0.armyId"');
     expect(advanced).toContain("Create army");
     expect(advanced).toContain("Edit linked army");
 
-    const eventStep = renderApp(workspace, rosterFixture, catalog, [], 7, "guided", null, view, undefined, "units", false, undefined, undefined, undefined, undefined, "event-battle");
+    const eventStep = renderApp(workspace, rosterFixture, catalog, [], { step: 7, mode: "guided", selectedArmyPlacementId: null, missionViewState: view, armyCatalogKind: "units", helpVisible: false, selectedMissionEventId: "event-battle" });
     expect(eventStep).toContain("Step 8 of 9 · Mission");
     expect(eventStep).toContain('class="mission-event-editor mission-event-focus"');
     expect(eventStep).toContain('data-bind="events.0.floorNumber"');
     expect(eventStep).toContain('<option value="battle-a-1" selected>Battle 1 · Battle</option>');
 
-    const review = renderApp(workspace, rosterFixture, catalog, [], 8, "guided", null, view);
+    const review = renderApp(workspace, rosterFixture, catalog, [], { step: 8, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
     expect(review).toContain("Review your mission");
     expect(review).toContain("Before a battle · Floor 1 · Battle 1");
   });
@@ -562,7 +559,7 @@ describe("editor rendering", () => {
     const view = { selectedFloorId: workspace.missions[0].floors[0].id, selectedNodeId: "start", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
     let settingsStep = -1;
     for (let step = 0; step < 9; step++) {
-      const html = renderApp(workspace, rosterFixture, catalog, [], step, "guided", null, view);
+      const html = renderApp(workspace, rosterFixture, catalog, [], { step: step, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
       if (html.includes("Continue with generated floors")) {
         settingsStep = step;
         expect(html).toContain("Starting Sardines");
@@ -571,8 +568,7 @@ describe("editor rendering", () => {
     }
     expect(settingsStep).toBeGreaterThanOrEqual(0);
 
-    const quests = renderApp(workspace, rosterFixture, catalog, [], 3, "guided", null, view, undefined, "units", false, undefined, undefined, undefined, undefined, undefined, true,
-      [{ setId: "other-set", id: "existing-quest", title: "Existing quest" }]);
+    const quests = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided", selectedArmyPlacementId: null, missionViewState: view, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [{ setId: "other-set", id: "existing-quest", title: "Existing quest" }] });
     expect(quests).toContain("Find a quest");
     expect(quests).toContain('data-action="import-set-quest"');
     expect(quests).toContain("Existing quest");
@@ -603,7 +599,7 @@ describe("editor rendering", () => {
     workspace.selectedKey = mission.key;
     const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: "start", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
 
-    const html = renderApp(workspace, rosterFixture, catalog, [], 10, "guided", null, view);
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 10, mode: "guided", selectedArmyPlacementId: null, missionViewState: view });
     expect(html).toContain("Floor 1 · Hand placed");
     expect(html).toContain("Floor 2 · Random");
     expect(html).toContain("Floor 3 · Mixed");
@@ -622,25 +618,25 @@ describe("editor rendering", () => {
 
     workspace.selectedType = "dialogue";
     workspace.selectedKey = workspace.dialogues[0].key;
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "guided")).not.toContain('data-bind="sequenceId"');
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain('data-bind="sequenceId"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" })).not.toContain('data-bind="sequenceId"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain('data-bind="sequenceId"');
 
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    const guidedQuest = renderApp(workspace, rosterFixture, catalog, [], 0, "guided");
+    const guidedQuest = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
     expect(guidedQuest).not.toContain('data-bind="definition.id"');
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "guided")).not.toContain("Stable ID");
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain('data-bind="definition.id"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" })).not.toContain("Stable ID");
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain('data-bind="definition.id"');
 
     workspace.selectedType = "army";
     workspace.selectedKey = workspace.armies[0].key;
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "guided")).not.toContain('data-bind="id"');
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain('data-bind="id"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" })).not.toContain('data-bind="id"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain('data-bind="id"');
 
     workspace.selectedType = "mission";
     workspace.selectedKey = workspace.missions[0].key;
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "guided")).not.toContain('data-bind="id"');
-    expect(renderApp(workspace, rosterFixture, catalog, [], 0, "full")).toContain('data-bind="id"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" })).not.toContain('data-bind="id"');
+    expect(renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" })).toContain('data-bind="id"');
   });
 
   it("puts generated board controls in a focused guided settings surface", () => {
@@ -652,7 +648,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "mission";
     workspace.selectedKey = mission.key;
 
-    const html = renderApp(workspace, rosterFixture, catalog, [], 1, "guided");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided" });
     expect(html).toContain('class="mission-floor-tabs"');
     expect(html).toContain('class="mission-mode-switch"');
     expect(html).toContain('class="mission-random-settings"');
@@ -666,7 +662,7 @@ describe("editor rendering", () => {
     workspace.selectedType = "mission";
     workspace.selectedKey = mission.key;
 
-    const html = renderApp(workspace, rosterFixture, catalog, [], 0, "full");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     const actions = html.match(/<div class="mission-heading-actions">([\s\S]*?)<\/div>/)?.[1] ?? "";
     expect(actions).toContain('class="mission-validation-badge has-errors"');
     expect(actions).toMatch(/\d+ to fix/);
@@ -680,13 +676,13 @@ describe("editor rendering", () => {
     workspace.selectedKey = mission.key;
     const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: "battle-a-1", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
     const returnState = { parent: "Mission" as const, label: mission.name };
-    const missionHtml = renderApp(workspace, rosterFixture, catalog, [], 2, "guided", null, view, returnState);
+    const missionHtml = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided", selectedArmyPlacementId: null, missionViewState: view, relatedReturnState: returnState });
     expect(missionHtml).toContain('data-action="return-to-parent"');
     expect(missionHtml).toContain('data-action="create-mission-army"');
 
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    const questHtml = renderApp(workspace, rosterFixture, catalog, [], 4, "full", null, view, { parent: "Quest", label: "Test Quest" });
+    const questHtml = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "full", selectedArmyPlacementId: null, missionViewState: view, relatedReturnState: { parent: "Quest", label: "Test Quest" } });
     expect(questHtml).toContain('data-action="create-quest-dialogue"');
     expect(questHtml).toContain('data-slot="offer"');
     expect(questHtml).toContain('data-action="return-to-parent"');
@@ -722,7 +718,7 @@ describe("editor rendering", () => {
       const workspace = workspaceFixture();
       workspace.selectedType = "dialogue";
       workspace.selectedKey = workspace.dialogues[0].key;
-      const html = renderApp(workspace, rosterFixture, catalog, [], 0, "guided");
+      const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
       expect(html).toContain('class="workflow-step-nav"');
       expect(html).toContain('data-action="toggle-step-list"');
       expect(html).toContain('data-action="editor-goto-step"');
@@ -747,7 +743,7 @@ describe("editor rendering", () => {
     workspace.selectedKey = workspace.missions[0].key;
     const steps = ["Name", "Floors", "Node", "Review"];
     expect(steps).toContain("Node");
-    const html = renderApp(workspace, rosterFixture, catalog, [], 2, "guided");
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 2, mode: "guided" });
     expect(html).toContain('data-action="mission-back-to-map"');
     expect(html).not.toContain('data-action="editor-next"');
   });

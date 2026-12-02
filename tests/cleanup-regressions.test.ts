@@ -73,9 +73,7 @@ describe("cleanup regressions", () => {
   });
 
   it("escapes related-return labels from authored names", () => {
-    const html = renderApp(workspaceFixture(), { schemaVersion: 1, rosterVersion: "test", source: "", units: [] },
-      catalog, [], 0, "guided", null, undefined,
-      { parent: "Mission", label: "<img src=x onerror=alert(1)>" });
+    const html = renderApp(workspaceFixture(), { schemaVersion: 1, rosterVersion: "test", source: "", units: [] }, catalog, [], { step: 0, mode: "guided", selectedArmyPlacementId: null, relatedReturnState: { parent: "Mission", label: "<img src=x onerror=alert(1)>" } });
     expect(html).not.toContain("<img src=x onerror=alert(1)>");
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   });
@@ -119,8 +117,7 @@ describe("cleanup regressions", () => {
     const workspace = workspaceFixture();
     workspace.dialogues = [record];
     workspace.activeNodeId = "opening";
-    const html = renderApp({ ...workspace, selectedType: "dialogue", selectedKey: record.key },
-      { schemaVersion: 1, rosterVersion: "test", source: "", units: [] }, catalog, [], 0, "full");
+    const html = renderApp({ ...workspace, selectedType: "dialogue", selectedKey: record.key }, { schemaVersion: 1, rosterVersion: "test", source: "", units: [] }, catalog, [], { step: 0, mode: "full" });
     const previewBody = html.match(/<p class="game-body">([\s\S]*?)<\/p>/)?.[1] ?? "";
     expect(previewBody).toContain("First sentence.");
     expect(previewBody).not.toContain("Second sentence.");
