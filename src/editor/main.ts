@@ -307,7 +307,10 @@ async function loadArmyCatalog(): Promise<ArmyCatalog> {
     const response = await fetch("./army-catalog.json", { cache: "no-cache" });
     if (!response.ok) return armyCatalog;
     const parsed = await response.json() as ArmyCatalog;
-    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.units) || !Array.isArray(parsed.spells) || !Array.isArray(parsed.blessings)) return armyCatalog;
+    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.units) || !Array.isArray(parsed.spells)
+      || !Array.isArray(parsed.blessings) || !Array.isArray(parsed.gridSizes)
+      || !Array.isArray(parsed.buildings) || !Array.isArray(parsed.factions) || parsed.gridSizes.length === 0)
+      return armyCatalog;
     if (!Array.isArray(parsed.curses)) parsed.curses = [];
     return parsed;
   } catch {
@@ -1611,17 +1614,31 @@ function normalizeDialogue(value: unknown): DialogueRecord {
           reverse: workspaceMeta.nodePositions[String(rawNode.id)].reverse === true
         } }
         : {}),
-      textSpeed: String(rawNode.textSpeed ?? "default"),
+      textSpeed: typeof rawNode.textSpeed === "number" ? "default" as const : String(rawNode.textSpeed ?? "default"),
+      ...(typeof rawNode.textSpeed === "number" ? { originalTextSpeed: rawNode.textSpeed } : {}),
       speakers: Array.isArray(rawNode.speakers) ? rawNode.speakers.map((speaker: Record<string, any>, index: number) => ({
         id: String(speaker.id ?? "speaker-" + (index + 1)),
         unitId: String(speaker.unitId ?? ""),
         displayName: String(speaker.displayName ?? ""),
         side: speaker.side === "right" ? "right" as const : "left" as const,
-        mood: String(speaker.mood ?? "Normal")
+        mood: String(speaker.mood ?? "Normal"),
+        ...(speaker.defaultSpeed ? { defaultSpeed: speaker.defaultSpeed } : {}),
+        ...(speaker.defaultFace ? { defaultFace: String(speaker.defaultFace) } : {}),
+        ...(speaker.defaultIdleAnim ? { defaultIdleAnim: String(speaker.defaultIdleAnim) } : {}),
+        ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: Number(speaker.defaultAnimSpeed) } : {}),
+        ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: String(speaker.defaultVoiceEvent) } : {}),
+        ...(speaker.defaultVoicePitch ? { defaultVoicePitch: Number(speaker.defaultVoicePitch) } : {})
       })) : [],
       segments: Array.isArray(rawNode.segments) ? rawNode.segments.map((segment: Record<string, any>) => ({
         speakerIds: Array.isArray(segment.speakerIds) ? segment.speakerIds.map(String) : [],
-        text: String(segment.text ?? "")
+        text: String(segment.text ?? ""),
+        ...(segment.speed ? { speed: segment.speed } : {}),
+        ...(segment.face ? { face: String(segment.face) } : {}),
+        ...(segment.anim ? { anim: String(segment.anim) } : {}),
+        ...(segment.idleAnim ? { idleAnim: String(segment.idleAnim) } : {}),
+        ...(segment.animSpeed ? { animSpeed: Number(segment.animSpeed) } : {}),
+        ...(segment.voiceEvent ? { voiceEvent: String(segment.voiceEvent) } : {}),
+        ...(segment.voicePitch ? { voicePitch: Number(segment.voicePitch) } : {})
       })) : [],
       ...(defaultContinue
         ? {

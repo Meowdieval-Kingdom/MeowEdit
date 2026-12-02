@@ -9,7 +9,7 @@ import type {
   Workspace
 } from "./model";
 import { armyFootprintsOverlap, armyGridSize, canPlaceArmyLevel, resolveArmyLevel } from "./army-catalog";
-import { findAction, isKnownTrigger } from "../content/registries";
+import { findAction, findCondition, isKnownTrigger } from "../content/registries";
 import { validateDialogueTags, validatePerformanceFields, validateVoiceFields } from "./performance";
 
 export interface ValidationIssue {
@@ -96,6 +96,9 @@ export function validateDialogue(record: DialogueRecord): ValidationIssue[] {
       for (const message of validateVoiceFields({
         voiceEvent: segment.voiceEvent, voicePitch: segment.voicePitch
       })) issues.push({ level: "error", message, target: node.id });
+    }
+    if (node.continueTargetNodeId && !nodeMap.has(node.continueTargetNodeId)) {
+      issues.push({ level: "error", message: "The implicit Continue points to a missing node.", target: node.id });
     }
     for (const action of node.actions) {
       if (action.targetNodeId && !nodeMap.has(action.targetNodeId)) {
@@ -197,6 +200,15 @@ export function validateQuest(
     }
   }
 
+  const extraLinks = (record as { extraDialogueLinks?: Record<string, string[]> }).extraDialogueLinks ?? {};
+  for (const [event, ids] of Object.entries(extraLinks)) {
+    for (const dialogueId of ids ?? []) {
+      if (dialogueId && !dialogueIds.has(dialogueId)) {
+        issues.push({ level: "error", message: "The extra " + event + " dialogue reference is missing." });
+      }
+    }
+  }
+
   if (record.extension.logicKind === "timer-project") {
     const logic = record.extension.timer;
     if (!nonEmpty(logic.decisionId)) issues.push({ level: "error", message: "Choose a decision ID for the project choices." });
@@ -263,7 +275,7 @@ export function validateWorkspace(workspace: Workspace, catalog: ArmyCatalog = {
 }
 
 const MISSION_NODE_KINDS = new Set(["Start", "Battle", "Reward", "Boss", "Quest", "Shop"]);
-const MISSION_REWARD_KINDS = new Set(["Sardines", "ExtraLife", "Blessing", "UnitUnlock", "ShopLevelUnlock", "SpellUnlock"]);
+const MISSION_REWARD_KINDS = new Set(["Sardines", "ExtraLife", "Blessing", "UnitUnlock", "ShopLevelUnlock", "SpellUnlock", "UnitReward"]);
 // Use the canonical registry vocabulary instead of a stale local whitelist; the
 // runtime and publisher accept every trigger listed there (for example battle-won).
 
@@ -305,6 +317,14 @@ export function validateMission(
   for (const event of events) {
     const label = "Mission event “" + (event.id || "(missing ID)") + "”: ";
     if (!nonEmpty(event.id)) issues.push({ level: "error", message: label + "ID is required." });
+    if (event.oneShot && !["per-run", "per-node", "always"].includes(event.oneShot)) {
+      issues.push({ level: "error", message: label + "one-shot policy must be per-run, per-node, or always." });
+    }
+    for (const condition of event.conditions ?? []) {
+      if (!findCondition(condition.key)) {
+        issues.push({ level: "error", message: label + "condition “" + (condition.key || "(missing key)") + "” is not supported." });
+      }
+    }
     if (!isKnownTrigger(event.trigger)) {
       issues.push({ level: "error", message: label + "choose a supported trigger." });
       continue;
@@ -344,7 +364,7 @@ export function validateMission(
         if (typeof action.sequence !== "string" || !workspace.dialogues.some(record => record.sequence.sequenceId === action.sequence))
           issues.push({ level: "error", message: label + "dialogue must reference a dialogue in this set." });
         if (typeof action.timing !== "string"
-          || !["in-battle", "after-battle", "map", "round-summary", "immediate"].includes(action.timing))
+          || !["in-battle", "map", "round-summary", "immediate"].includes(action.timing))
           issues.push({ level: "error", message: label + "dialogue timing is not supported." });
       } else if (action.kind === "grant-blessings") {
         if (typeof action.ids !== "string" || !action.ids.split("|").filter(Boolean).length)
