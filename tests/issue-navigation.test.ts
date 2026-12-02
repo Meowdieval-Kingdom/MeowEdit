@@ -1,0 +1,233 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
+import { mountApp, editorPathsForIssue } from "../src/content/app";
+import { reasonForIssue } from "../src/content/validation";
+import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
+
+const capabilities = JSON.parse(
+  readFileSync(path.resolve(process.cwd(), "public/game-capabilities.json"), "utf8")
+) as GameCapabilities;
+const validSet = JSON.parse(
+  readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")
+) as ContentSetDocument;
+
+const clone = (): ContentSetDocument => structuredClone(validSet);
+const namedRef = (id: string) => ({ id, label: { default: id, locales: {} } });
+
+type Case = {
+  name: string;
+  mutate: (draft: ContentSetDocument) => void;
+  reason: string;
+  bindPath?: string;
+};
+
+const cases: Case[] = [
+  {
+    name: "sourceSlot range",
+    mutate: draft => { (draft.quests[0] as { sourceSlot: unknown }).sourceSlot = "2"; },
+    reason: "invalid-value",
+    bindPath: "definition.sourceSlot"
+  },
+  {
+    name: "startingNodeCount range",
+    mutate: draft => {
+      draft.missions[0].settings.continueWithGeneratedFloors = true;
+      draft.missions[0].settings.startingNodeCount = 5;
+    },
+    reason: "invalid-value",
+    bindPath: "settings.startingNodeCount"
+  },
+  {
+    name: "Int32 bounds",
+    mutate: draft => { draft.missions[0].settings.startingLives = 2147483648; },
+    reason: "invalid-value",
+    bindPath: "settings.startingLives"
+  },
+  {
+    name: "timer counterTarget",
+    mutate: draft => {
+      draft.quests[0].meowEdit.logicKind = "timer-project";
+      draft.quests[0].meowEdit.timer.counterTarget = 0;
+    },
+    reason: "invalid-value",
+    bindPath: "extension.timer.counterTarget"
+  },
+  {
+    name: "timer countEvent",
+    mutate: draft => {
+      draft.quests[0].meowEdit.logicKind = "timer-project";
+      draft.quests[0].meowEdit.timer.countEvent = "sneezed";
+    },
+    reason: "invalid-enum",
+    bindPath: "extension.timer.countEvent"
+  },
+  {
+    name: "timer paymentResource",
+    mutate: draft => {
+      draft.quests[0].meowEdit.logicKind = "timer-project";
+      draft.quests[0].meowEdit.timer.paymentResource = "gold";
+    },
+    reason: "invalid-enum",
+    bindPath: "extension.timer.paymentResource"
+  },
+  {
+    name: "timer paymentAmount",
+    mutate: draft => {
+      draft.quests[0].meowEdit.logicKind = "timer-project";
+      draft.quests[0].meowEdit.timer.paymentAmount = 2147483648;
+    },
+    reason: "invalid-value",
+    bindPath: "extension.timer.paymentAmount"
+  },
+  {
+    name: "completion-effect target existence",
+    mutate: draft => {
+      draft.quests[0].meowEdit.completionEffects = [
+        { kind: "unlock-path", targetId: namedRef("missing-route"), label: { default: "Bridge", locales: {} } }
+      ];
+    },
+    reason: "missing-reference",
+    bindPath: "extension.completionEffects.0.targetId"
+  },
+  {
+    name: "grant-blessings empty list",
+    mutate: draft => {
+      draft.missions[0].events[0].actions = [{ kind: "grant-blessings", parameters: [{ key: "ids", value: "" }] }];
+    },
+    reason: "invalid-value",
+    bindPath: "events.0.actions.0.ids"
+  },
+  {
+    name: "playerFactionId object ref",
+    mutate: draft => { draft.missions[0].settings.playerFactionId = namedRef("missing-faction"); },
+    reason: "missing-reference",
+    bindPath: "settings.playerFactionId"
+  },
+  {
+    name: "boardPreviewUnitId object ref",
+    mutate: draft => { draft.missions[0].boardPreviewUnitId = namedRef("Missing/Unit/1"); },
+    reason: "missing-reference",
+    bindPath: "boardPreviewUnitId"
+  },
+  {
+    name: "duplicate action parameters",
+    mutate: draft => {
+      draft.missions[0].events[0].actions = [{
+        kind: "replace-player-army",
+        parameters: [
+          { key: "army", value: namedRef("guards") },
+          { key: "army", value: namedRef("guards") }
+        ]
+      }];
+    },
+    reason: "invalid-parameter",
+    bindPath: "events.0.actions.0.armyId"
+  },
+  {
+    name: "quest-id condition target",
+    mutate: draft => {
+      draft.missions[0].events[0].conditions = [{ key: "quest-id", value: "missing-quest" }];
+    },
+    reason: "missing-reference"
+  },
+  {
+    name: "valueless condition with a value",
+    mutate: draft => {
+      draft.missions[0].events[0].conditions = [{ key: "battle-won", value: "yes" }];
+    },
+    reason: "invalid-parameter"
+  }
+];
+
+function respond(requestPath: string, draft: ContentSetDocument) {
+  let body: unknown = { sets: [
+    { setId: "published-set", draftVersion: 3, publishedPackageId: "published-set-abcdef" }
+  ] };
+  if (requestPath === "/v1/editor/capabilities") body = capabilities;
+  else if (requestPath.includes("/v1/editor/mission-sets/")) body = { setId: "published-set", draftVersion: 3, draft };
+  return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+}
+
+describe("set-view issue navigation", () => {
+  let container: HTMLElement;
+
+  beforeAll(() => {
+    document.body.innerHTML = '<div id="app"></div>';
+    container = document.querySelector<HTMLElement>("#app")!;
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    container.innerHTML = "";
+    setBridgeState({ userId: "author-1", canPublish: true, canDeleteSets: false, actions: { signOut: vi.fn() } });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+  });
+
+  afterEach(() => {
+    resetBridgeFetch();
+    resetBridgeState();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(cases)("$name is clickable, highlights the field, blocks publish and shows its reason", async ({ mutate, reason, bindPath }) => {
+    const draft = clone();
+    mutate(draft);
+    setBridgeFetch(async requestPath => respond(requestPath, draft));
+    await mountApp(container);
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector(".content-validation")).not.toBeNull());
+
+    const issue = container.querySelector<HTMLElement>(".validation-issue");
+    expect(issue).not.toBeNull();
+    expect(issue!.dataset.issuePath).toBeTruthy();
+    expect(issue!.querySelector(".validation-issue-reason")!.textContent).toBe(reason);
+    // The reason code must be the canonical backend code for the rule.
+    expect(reasonForIssue({ path: "", message: "", code: reason })).toBe(reason);
+    expect(container.querySelector<HTMLButtonElement>("[data-publish]")!.disabled).toBe(true);
+
+    issue!.querySelector<HTMLButtonElement>("button[data-issue-path]")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".issue-focus-flash")).not.toBeNull(), { timeout: 5000 });
+    if (bindPath)
+      expect(container.querySelector(".issue-focus-flash")!.getAttribute("data-bind")).toBe(bindPath);
+  });
+
+  it("maps nested content paths onto editor data-bind paths", () => {
+    const draft = clone();
+    draft.missions[0].events[0].actions = [{ kind: "grant-blessings", parameters: [{ key: "ids", value: "" }] }];
+    expect(editorPathsForIssue("quests[0].meowEdit.completionEffects[0].targetId", "quests")[0])
+      .toBe("extension.completionEffects.0.targetId");
+    expect(editorPathsForIssue("missions[0].floors[0].nodes[1].kind", "missions")[0])
+      .toBe("floors.0.nodes.1.kind");
+    // Conditions have no dedicated control; the mapping still degrades to the event row.
+    expect(editorPathsForIssue("missions[0].events[0].conditions[0].value", "missions")[0])
+      .toBe("events.0.conditions.0.value");
+    expect(editorPathsForIssue(
+      "missions[0].events[0].actions[0].parameters[0].value", "missions", draft
+    )[0]).toBe("events.0.actions.0.ids");
+  });
+
+  it("revalidates on input so the publish control disables without a re-render", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull());
+
+    const publish = container.querySelector<HTMLButtonElement>('[data-action="publish-package"]');
+    expect(publish).not.toBeNull();
+    expect(publish!.disabled).toBe(false);
+
+    const lives = container.querySelector<HTMLInputElement>('[data-bind="settings.startingLives"]')!;
+    expect(lives).not.toBeNull();
+    lives.value = "0";
+    lives.dispatchEvent(new Event("input", { bubbles: true }));
+
+    await vi.waitFor(() => expect(publish!.disabled).toBe(true));
+    // The live validation summary reflects the new error without a full re-render.
+    expect(container.querySelector(".global-error-dot")).not.toBeNull();
+  });
+});

@@ -329,7 +329,7 @@ function saveWorkspace(): void {
   if (status) status.textContent = "Saved locally · not published";
 }
 
-/** The only structured conversion: at the cloud boundary, never during editing. */
+/** The structured conversion: at the cloud boundary and for live publish-gate revalidation. */
 function syncDraft(): void {
   if (!mountOptions?.setId || !mountOptions.draft) return;
   workspaceToDraft(mountOptions.draft, workspace, mountOptions.capabilities);
@@ -743,6 +743,9 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   if (saveButton) saveButton.disabled = false;
   if (workspace.selectedType && workspace.selectedKey)
     mountOptions?.onRecordEdited?.(workspace.selectedType, workspace.selectedKey);
+  // Keep the cloud-facing draft (and therefore the publish gate) in sync on every
+  // input/change, not only on render or save.
+  syncDraft();
   refreshDerivedView();
 }
 
@@ -1539,6 +1542,9 @@ function refreshDerivedView(): void {
   } else if (!hasErrors && errorDot) {
     errorDot.remove();
   }
+  // The publish control is rendered once; keep its enabled state honest while typing.
+  const publishButton = root!.querySelector<HTMLButtonElement>('[data-action="publish-package"]');
+  if (publishButton) publishButton.disabled = hasErrors || !(mountOptions?.canPublishEditor?.() ?? true);
 }
 
 function showToast(message: string, tone: "success" | "warning" | "error" = "success"): void {

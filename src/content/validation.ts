@@ -14,12 +14,49 @@ export interface ValidationIssue {
   section?: string;
   entryIndex?: number;
   field?: string;
+  /** Stable cross-repo reason code (see REASON_CODES); defaults to the issue code. */
+  reason?: string;
 }
 
 export interface ValidationResult {
   valid: boolean;
   issues: ValidationIssue[];
 }
+
+/**
+ * Editor issue codes → canonical backend REASON_CODES
+ * (Backend/Ranked/functions/contract.ts). Unmapped codes fall through unchanged,
+ * which is why newer rules use the backend code directly as their issue code.
+ */
+export const REASON_CODES: Record<string, string> = {
+  "unresolved-reference": "missing-reference",
+  "invalid-reference": "invalid-reference",
+  "unknown-enum": "invalid-enum",
+  "schema": "invalid-type",
+  "schema-version": "schema-version",
+  "empty-set": "invalid-value",
+  "duplicate-id": "duplicate-id",
+  "duplicate-coordinate": "invalid-value",
+  "node-limit": "capacity-exceeded",
+  "missing-field": "required-field",
+  "unknown-field": "unknown-field",
+  "unknown-trigger": "unknown-trigger",
+  "unknown-action": "unknown-action",
+  "unknown-condition": "unknown-condition",
+  "unknown-parameter": "unknown-parameter",
+  "invalid-parameter": "invalid-parameter"
+};
+
+export function reasonForIssue(issue: ValidationIssue): string {
+  return issue.reason ?? REASON_CODES[issue.code] ?? issue.code;
+}
+
+const INT32_MIN = -2147483648;
+const INT32_MAX = 2147483647;
+const STARTING_NODE_MIN = 12;
+const STARTING_NODE_MAX = 30;
+const TIMER_LOGIC_KINDS = ["standard", "timer", "timer-project"];
+const TIMER_COUNT_EVENTS = ["any-battle-completed", "battle-won"];
 
 const FIELD_LABELS: Record<string, string> = {
   itemId: "Item", speakerUnitId: "Speaker unit", escortUnitId: "Escort unit",
@@ -175,6 +212,35 @@ function pushEnumList(issues: ValidationIssue[], values: readonly string[], allo
   values.forEach((value, index) => pushEnum(issues, value, allowed, path + "[" + index + "]", label));
 }
 
+function invalidValue(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
+  issues.push({ path, code: "invalid-value", severity: "error", message, hint, section, entryIndex });
+}
+
+function missingReference(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
+  issues.push({ path, code: "missing-reference", severity: "error", message, hint, section, entryIndex });
+}
+
+function invalidParameter(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
+  issues.push({ path, code: "invalid-parameter", severity: "error", message, hint, section, entryIndex });
+}
+
+/** Walks every numeric leaf so Int32 bounds can be enforced outside the schema. */
+function walkNumbers(value: unknown, path: string, visit: (node: number, path: string) => void): void {
+  if (typeof value === "number") { visit(value, path); return; }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => walkNumbers(item, path + "[" + index + "]", visit));
+    return;
+  }
+  if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value)) walkNumbers(item, path ? path + "." + key : key, visit);
+}
+
+function numericSourceSlot(value: unknown): number | null {
+  if (typeof value === "number") return Number.isInteger(value) ? value : null;
+  if (typeof value === "string" && /^-?\d+$/.test(value.trim())) return Number(value.trim());
+  return null;
+}
+
 /** Strict validation with friendly, actionable messages. */
 export function validateContentSet(value: unknown, capabilities: GameCapabilities): ValidationResult {
   const issues: ValidationIssue[] = [];
@@ -194,9 +260,73 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
   }
   const set = parsed.data as ContentSetDocument;
 
+  // Route IDs are the target namespace for unlock-path completion effects.
+  const routeIds = new Set<string>();
+  set.missions.forEach(mission => mission.floors.forEach(floor =>
+    floor.routes.forEach(route => routeIds.add(route.id))));
+
   set.quests.forEach((quest, questIndex) => {
-    pushEnum(issues, quest.objectiveKind, capabilities.enums.objectiveKind, "quests[" + questIndex + "].objectiveKind", "Objective");
-    pushEnum(issues, quest.rewardKind, capabilities.enums.rewardKind, "quests[" + questIndex + "].rewardKind", "Reward kind");
+    const questPath = "quests[" + questIndex + "]";
+    pushEnum(issues, quest.objectiveKind, capabilities.enums.objectiveKind, questPath + ".objectiveKind", "Objective");
+    pushEnum(issues, quest.rewardKind, capabilities.enums.rewardKind, questPath + ".rewardKind", "Reward kind");
+
+    // sourceSlot is authored as a string; numeric values must stay in the -1..1 range.
+    const sourceSlot = numericSourceSlot(quest.sourceSlot);
+    if (sourceSlot !== null && (sourceSlot < -1 || sourceSlot > 1))
+      invalidValue(issues, questPath + ".sourceSlot",
+        'Quest "' + (quest.title.default || quest.id) + '" uses source slot ' + sourceSlot + '.',
+        "Source slot must be Either (-1), 0, or 1.", "quests", questIndex);
+
+    const extension = quest.meowEdit;
+    if (!TIMER_LOGIC_KINDS.includes(extension.logicKind))
+      issues.push({
+        path: questPath + ".meowEdit.logicKind", code: "unknown-enum", severity: "error",
+        message: 'Quest "' + (quest.title.default || quest.id) + '" uses unsupported progress logic "' + extension.logicKind + '".',
+        hint: "Choose standard, timer, or timer-project.", suggestions: [...TIMER_LOGIC_KINDS],
+        section: "quests", entryIndex: questIndex
+      });
+
+    if (extension.logicKind === "timer-project") {
+      const timer = extension.timer;
+      const timerPath = questPath + ".meowEdit.timer";
+      if (!Number.isInteger(timer.counterTarget) || timer.counterTarget < 1)
+        invalidValue(issues, timerPath + ".counterTarget",
+          'Quest "' + (quest.title.default || quest.id) + '" waits for ' + timer.counterTarget + ' battles.',
+          "The battle counter target must be 1 or higher.", "quests", questIndex);
+      if (!TIMER_COUNT_EVENTS.includes(timer.countEvent))
+        issues.push({
+          path: timerPath + ".countEvent", code: "unknown-enum", severity: "error",
+          message: 'Quest "' + (quest.title.default || quest.id) + '" counts unsupported progress events.',
+          hint: "Choose any-battle-completed or battle-won.", suggestions: [...TIMER_COUNT_EVENTS],
+          section: "quests", entryIndex: questIndex
+        });
+      if (String(timer.paymentResource).toLowerCase() !== "sardines")
+        issues.push({
+          path: timerPath + ".paymentResource", code: "unknown-enum", severity: "error",
+          message: 'Quest "' + (quest.title.default || quest.id) + '" pays with unsupported resource "' + timer.paymentResource + '".',
+          hint: "The only supported payment resource is Sardines.", suggestions: ["Sardines"],
+          section: "quests", entryIndex: questIndex
+        });
+      if (!Number.isInteger(timer.paymentAmount) || timer.paymentAmount < 0)
+        invalidValue(issues, timerPath + ".paymentAmount",
+          'Quest "' + (quest.title.default || quest.id) + '" charges a negative payment.',
+          "Payment amount cannot be negative.", "quests", questIndex);
+    }
+
+    // Completion effects must target a route that exists in this set.
+    for (const [effects, basePath] of [
+      [extension.completionEffects, questPath + ".meowEdit.completionEffects"],
+      [extension.timer.completionEffects, questPath + ".meowEdit.timer.completionEffects"]
+    ] as const) {
+      effects.forEach((effect, effectIndex) => {
+        if (effect.kind !== "unlock-path") return;
+        const target = effect.targetId.id;
+        if (!target || !routeIds.has(target))
+          missingReference(issues, basePath + "[" + effectIndex + "].targetId",
+            'Completion effect "' + (effect.label.default || effect.kind) + '" unlocks unknown route "' + (target || "(empty)") + '".',
+            "Choose a route ID from a floor in this set.", "quests", questIndex);
+      });
+    }
   });
 
   // Dialogue-only sets are valid (tutorial dialogue collections do not need a mission).
@@ -233,9 +363,27 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
     if (!isNamedRef(node) || allowed.has(node.id)) return;
     // Fetch item IDs are authored free-form labels; the game never resolves them against a catalog.
     if (path.endsWith(".itemId")) return;
+    // Completion-effect targets are validated against the route namespace below.
+    if (/\.completionEffects\[\d+\]\.targetId$/.test(path)) return;
     // Runtime sentinels are mapped to empties/choices by AdventureContentRuntimeAdapter; they are not references.
     if (node.id === "none" || (path.endsWith(".rewardContentId") && node.id.toLowerCase() === "choice")) return;
     issues.push(referenceIssue(set, allowed, path + ".id", node.id));
+  });
+
+  // Every authored integer must fit in a signed 32-bit value (the runtime DTOs are Int32).
+  walkNumbers(set, "", (node, path) => {
+    if (Number.isInteger(node) && (node < INT32_MIN || node > INT32_MAX))
+      invalidValue(issues, path, "Value " + String(node) + " is outside the supported 32-bit integer range.",
+        "Use a whole number between " + String(INT32_MIN) + " and " + String(INT32_MAX) + ".");
+  });
+
+  // requiredCapabilities must be declared by the capability manifest (when it lists any).
+  const knownFeatures = new Set(capabilities.features ?? []);
+  (set.set.requiredCapabilities ?? []).forEach((capability, capabilityIndex) => {
+    if (knownFeatures.size > 0 && !knownFeatures.has(capability))
+      missingReference(issues, "set.requiredCapabilities[" + capabilityIndex + "]",
+        'This set requires unknown capability "' + capability + '".',
+        "Remove it or pick a capability the game client declares.");
   });
 
   for (const missionId of set.set.missionOrder)
@@ -245,6 +393,24 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
   set.missions.forEach((mission, missionIndex) => {
     const missionPath = "missions[" + missionIndex + "]";
     pushEnumList(issues, mission.settings.shopPoolKinds, capabilities.enums.shopPoolKind, missionPath + ".settings.shopPoolKinds", "Shop pool");
+
+    // Settings ranges mirror the backend's boundedInteger checks.
+    const settings = mission.settings;
+    const settingsPath = missionPath + ".settings";
+    if (!Number.isInteger(settings.startingLives) || settings.startingLives < 1)
+      invalidValue(issues, settingsPath + ".startingLives",
+        'Mission "' + mission.name.default + '" starts with ' + settings.startingLives + ' lives.',
+        "Starting lives must be a whole number of at least one.", "missions", missionIndex);
+    if (!Number.isInteger(settings.startingNodeCount)
+      || settings.startingNodeCount < STARTING_NODE_MIN || settings.startingNodeCount > STARTING_NODE_MAX)
+      invalidValue(issues, settingsPath + ".startingNodeCount",
+        'Mission "' + mission.name.default + '" generates ' + settings.startingNodeCount + ' starting nodes.',
+        "Starting node count must be between " + STARTING_NODE_MIN + " and " + STARTING_NODE_MAX + ".",
+        "missions", missionIndex);
+    if (!Number.isInteger(settings.nodeGrowthPerFloor) || settings.nodeGrowthPerFloor < 0)
+      invalidValue(issues, settingsPath + ".nodeGrowthPerFloor",
+        'Mission "' + mission.name.default + '" grows floors by ' + settings.nodeGrowthPerFloor + ' nodes.',
+        "Node growth per floor cannot be negative.", "missions", missionIndex);
     mission.floors.forEach((floor, floorIndex) => {
       const floorPath = missionPath + ".floors[" + floorIndex + "]";
       pushEnum(issues, floor.mode, capabilities.enums.floorMode, floorPath + ".mode", "Floor mode");
@@ -399,11 +565,12 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           hint: "Choose a trigger from the list in the advanced view.",
           section: "missions", entryIndex: missionIndex
         });
-      for (const condition of event.conditions) {
+      for (const [conditionIndex, condition] of event.conditions.entries()) {
+        const conditionPath = eventPath + ".conditions[" + conditionIndex + "]";
         const entry = findCondition(condition.key);
         if (!entry) {
           issues.push({
-            path: eventPath + ".conditions", code: "unknown-condition",
+            path: conditionPath + ".key", code: "unknown-condition",
             message: 'Event "' + event.id + '" uses unknown condition "' + condition.key + '".',
             hint: "Choose a condition from the list in the advanced view.",
             section: "missions", entryIndex: missionIndex
@@ -411,39 +578,45 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           continue;
         }
         if (entry.parameters.length === 0) {
+          // Valueless conditions must carry an explicit null (the runtime parser rejects anything else).
           if (condition.value !== null)
-            issues.push({
-              path: eventPath + ".conditions", code: "condition-value",
-              message: 'Condition "' + condition.key + '" takes no value.',
-              hint: "Set its value to null in the advanced view.",
-              section: "missions", entryIndex: missionIndex
-            });
+            invalidParameter(issues, conditionPath + ".value",
+              'Condition "' + condition.key + '" takes no value.',
+              "Set its value to null in the advanced view.", "missions", missionIndex);
           continue;
         }
         const descriptor = entry.parameters[0];
         const conditionValue = condition.value;
         for (const error of parameterErrors(entry, [{ key: descriptor.key, value: conditionValue }], capabilities.enums))
           issues.push({
-            path: eventPath + ".conditions", code: "condition-parameter",
+            path: conditionPath + ".value", code: "condition-parameter",
             message: 'Condition "' + condition.key + '": ' + error + '.',
             hint: "Check the condition value in the advanced view.",
             section: "missions", entryIndex: missionIndex
           });
         if (descriptor.refKind === "blessing" && isNamedRef(conditionValue)
             && !capabilities.ids.blessings.includes(conditionValue.id))
-          issues.push(referenceIssue(set, allowed, eventPath + ".conditions", conditionValue.id));
-        if (descriptor.refKind === "quest" && isNamedRef(conditionValue)
-            && !set.quests.some(quest => quest.id === conditionValue.id))
-          issues.push(referenceIssue(set, allowed, eventPath + ".conditions", conditionValue.id));
+          issues.push(referenceIssue(set, allowed, conditionPath + ".value", conditionValue.id));
+        if (condition.key === "quest-id") {
+          // quest-id accepts a bare id string or a NamedRef; both must resolve to a quest in this set.
+          const questId = typeof conditionValue === "string"
+            ? conditionValue
+            : isNamedRef(conditionValue) ? conditionValue.id : "";
+          if (questId && !set.quests.some(quest => quest.id === questId))
+            missingReference(issues, conditionPath + ".value",
+              'Condition "quest-id" points at missing quest "' + questId + '".',
+              "Choose a quest from this set.", "missions", missionIndex);
+        }
         if (condition.key === "choice-outcome" && typeof condition.value === "string"
             && !local.has(condition.value))
-          issues.push(referenceIssue(set, allowed, eventPath + ".conditions", condition.value));
+          issues.push(referenceIssue(set, allowed, conditionPath + ".value", condition.value));
       }
-      for (const action of event.actions) {
+      for (const [actionIndex, action] of event.actions.entries()) {
+        const actionPath = eventPath + ".actions[" + actionIndex + "]";
         const entry = findAction(action.kind);
         if (!entry) {
           issues.push({
-            path: eventPath + ".actions", code: "unknown-action",
+            path: actionPath + ".kind", code: "unknown-action",
             message: 'Event "' + event.id + '" uses unknown action "' + action.kind + '".',
             hint: "Choose an action from the list in the advanced view.",
             section: "missions", entryIndex: missionIndex
@@ -452,11 +625,43 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         }
         for (const error of parameterErrors(entry, action.parameters, capabilities.enums))
           issues.push({
-            path: eventPath + ".actions", code: "action-parameter",
+            path: actionPath + ".parameters", code: "action-parameter",
             message: 'Action "' + action.kind + '": ' + error + '.',
             hint: "Check the action parameters in the advanced view.",
             section: "missions", entryIndex: missionIndex
           });
+
+        // A repeated parameter key is ambiguous at runtime (last-write-wins is never intended).
+        const seenParameters = new Set<string>();
+        action.parameters.forEach((parameter, parameterIndex) => {
+          if (seenParameters.has(parameter.key))
+            invalidParameter(issues, actionPath + ".parameters[" + parameterIndex + "].key",
+              'Action "' + action.kind + '" repeats parameter "' + parameter.key + '".',
+              "Keep a single value for each parameter.", "missions", missionIndex);
+          seenParameters.add(parameter.key);
+        });
+
+        if (action.kind !== "grant-blessings") continue;
+        const idsIndex = action.parameters.findIndex(parameter => parameter.key === "ids");
+        const idsPath = actionPath + ".parameters[" + idsIndex + "].value";
+        const rawIds = idsIndex >= 0 ? action.parameters[idsIndex].value : undefined;
+        const ids = typeof rawIds === "string"
+          ? rawIds.split("|").map(id => id.trim()).filter(Boolean)
+          : Array.isArray(rawIds)
+            ? rawIds.map(item => typeof item === "string" ? item : isNamedRef(item) ? item.id : "").filter(Boolean)
+            : [];
+        if (ids.length === 0) {
+          invalidValue(issues, idsPath,
+            'Action "grant-blessings" in event "' + event.id + '" grants no blessings.',
+            "List at least one blessing ID, separated by |.", "missions", missionIndex);
+          continue;
+        }
+        // Array forms are already resolved by the NamedRef walk; only the pipe-delimited string form needs this.
+        if (typeof rawIds === "string") for (const id of ids)
+          if (!allowed.has(id))
+            missingReference(issues, idsPath,
+              'Action "grant-blessings" grants unknown blessing "' + id + '".',
+              "Choose blessings or curses from the game catalog.", "missions", missionIndex);
       }
     });
   });

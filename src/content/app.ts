@@ -13,7 +13,7 @@ import { loadSession, saveSession, type EditorTabState, type LastEdited, type Pe
 import { loadPublishedSnapshot, savePublishedSnapshot } from "./snapshots";
 import { gameCapabilitiesSchema } from "./zod";
 import type { ContentSetDocument, GameCapabilities } from "./types";
-import { validateContentSet, type ValidationResult } from "./validation";
+import { validateContentSet, reasonForIssue, type ValidationResult } from "./validation";
 import {
   clearWorkspace, hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceSynced,
   saveScratchWorkspace, SCRATCH_WORKSPACE
@@ -1431,6 +1431,93 @@ function actionButtonRefreshCloud(): string {
     ' title="Discard local edits and reload this set from the backend">Refresh from cloud</button>';
 }
 
+/** Maps a content-set issue path to the editor's document-relative data-bind candidates. */
+export function editorPathsForIssue(issuePath: string, section: string, draft?: ContentSetDocument): string[] {
+  const dotted = issuePath.replace(/\[(\d+)\]/g, ".$1");
+  const parts = dotted.split(".");
+  const rest = parts.slice(2);
+  let mapped: string[];
+  if (section === "quests") {
+    mapped = rest[0] === "meowEdit" ? ["extension", ...rest.slice(1)] : ["definition", ...rest];
+  } else {
+    mapped = rest;
+  }
+
+  // Action parameters are flattened onto the action row in the editor.
+  const actionMatch = dotted.match(/^missions\.(\d+)\.events\.(\d+)\.actions\.(\d+)\.parameters\.(\d+)\.(value|key)$/);
+  if (actionMatch && draft) {
+    const action = draft.missions[Number(actionMatch[1])]?.events[Number(actionMatch[2])]?.actions[Number(actionMatch[3])];
+    const parameterKey = action?.parameters[Number(actionMatch[4])]?.key;
+    const fieldByParameter: Record<string, string> = {
+      army: "armyId", sequence: "sequence", timing: "timing", ids: "ids"
+    };
+    const field = parameterKey ? fieldByParameter[parameterKey] : undefined;
+    if (field) mapped = ["events", actionMatch[2], "actions", actionMatch[3], field];
+  }
+
+  const candidates: string[] = [];
+  const push = (value: string) => { if (value && !candidates.includes(value)) candidates.push(value); };
+  push(mapped.join("."));
+  if (mapped.at(-1) === "id") push(mapped.slice(0, -1).join("."));
+  if (mapped.length > 1) push(mapped.slice(0, -1).join("."));
+  return candidates;
+}
+
+function locateIssueRecord(issuePath: string): { section: DetailSection; index: number } | null {
+  const match = issuePath.match(/^(quests|missions|dialogues|armies)\[(\d+)\]/);
+  return match ? { section: match[1] as DetailSection, index: Number(match[2]) } : null;
+}
+
+function flashIssueField(field: HTMLElement): void {
+  field.scrollIntoView?.({ block: "center" });
+  field.focus?.({ preventScroll: true });
+  field.classList.add("issue-focus-flash");
+  const clear = () => {
+    field.classList.remove("issue-focus-flash");
+    window.removeEventListener("pointerdown", clear);
+    window.removeEventListener("keydown", clear);
+  };
+  window.addEventListener("pointerdown", clear, { once: true });
+  window.addEventListener("keydown", clear, { once: true });
+  window.setTimeout(clear, 2000);
+}
+
+function waitForElement(container: HTMLElement, selector: string, timeoutMs = 2000): Promise<HTMLElement | null> {
+  return new Promise(resolve => {
+    const started = Date.now();
+    const tick = () => {
+      const element = container.querySelector<HTMLElement>(selector);
+      if (element) { resolve(element); return; }
+      if (Date.now() - started > timeoutMs) { resolve(null); return; }
+      window.setTimeout(tick, 16);
+    };
+    tick();
+  });
+}
+
+async function openIssueInEditor(
+  container: HTMLElement, state: AppState, issuePath: string, fixIssue?: string
+): Promise<void> {
+  let target: { section: DetailSection; index: number } | null = null;
+  if (fixIssue) {
+    const [section, index] = fixIssue.split(":");
+    target = { section: section as DetailSection, index: Number(index) };
+  }
+  if (!target) target = locateIssueRecord(issuePath);
+  if (!target) return;
+  const section = target.section;
+  await openClassicEditor(container, state, { section, index: target.index }, "full");
+  // The editor renders after its catalog fetch resolves; wait for the field to exist.
+  await waitForElement(container, ".app-shell");
+  let field: HTMLElement | null = null;
+  for (const candidate of editorPathsForIssue(issuePath, section, state.draft)) {
+    field = await waitForElement(container, '[data-bind="' + candidate + '"]', 1200);
+    if (field) break;
+  }
+  if (!field) field = await waitForElement(container, ".workspace-main .advanced-editor-section, .workspace-main", 800);
+  if (field) flashIssueField(field);
+}
+
 function renderSetView(container: HTMLElement, state: AppState): void {
   pushRoute({ kind: "set", setId: state.setId });
   activeEditorRoute = null;
@@ -1458,11 +1545,18 @@ function renderSetView(container: HTMLElement, state: AppState): void {
         '<button type="button" class="text-button" data-edit="' + section + ":" + index + '">Edit</button></div>';
     }).join("") : '<div class="set-empty">No ' + section + " yet.</div>") + "</div>";
   const validation = issues.length
-    ? '<ul class="validation-issue-list">' + issues.slice(0, 8).map(issue =>
-      '<li class="validation-issue"><span class="validation-issue-title">' + escapeHtml(issue.message) + "</span>" +
-      (issue.section && issue.entryIndex !== undefined
-        ? '<button type="button" class="text-button" data-fix-issue="' + issue.section + ":" + issue.entryIndex + '">Fix</button>'
-        : "") + "</li>").join("") + "</ul>"
+    ? '<ul class="validation-issue-list">' + issues.slice(0, 8).map(issue => {
+      const fix = issue.path
+        ? '<button type="button" class="text-button" data-issue-path="' + escapeHtml(issue.path) + '"' +
+          (issue.section && issue.entryIndex !== undefined
+            ? ' data-fix-issue="' + issue.section + ":" + issue.entryIndex + '"'
+            : "") + ">Fix</button>"
+        : "";
+      return '<li class="validation-issue" data-issue-path="' + escapeHtml(issue.path) + '">' +
+        '<span class="validation-issue-title">' + escapeHtml(issue.message) + "</span>" +
+        '<span class="validation-issue-reason" title="Reason code">' + escapeHtml(reasonForIssue(issue)) + "</span>" +
+        fix + "</li>";
+    }).join("") + "</ul>"
     : '<p class="step-copy">No validation issues. This set is ready to publish.</p>';
 
   const showError = /conflict|failed|fix the validation|could not|couldn't|error/i.test(state.status);
@@ -1572,9 +1666,8 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   container.querySelectorAll<HTMLElement>("[data-export-item]").forEach(button => button.addEventListener("click", () => {
     exportLocal(buttonData(button.dataset.exportItem));
   }));
-  container.querySelectorAll<HTMLElement>("[data-fix-issue]").forEach(button => button.addEventListener("click", () => {
-    const [section, index] = button.dataset.fixIssue!.split(":");
-    void openClassicEditor(container, state, { section: section as DetailSection, index: Number(index) }, "full");
+  container.querySelectorAll<HTMLElement>("button[data-issue-path]").forEach(button => button.addEventListener("click", () => {
+    void openIssueInEditor(container, state, button.dataset.issuePath!, button.dataset.fixIssue);
   }));
   container.querySelector<HTMLElement>("[data-save]")?.addEventListener("click", () => {
     void saveDraft(state).then(() => {
