@@ -1841,17 +1841,16 @@ function setMobileSidebarOpen(open: boolean): void {
   }
 }
 
-function onAction(button: HTMLButtonElement): void {
-  const action = button.dataset.action;
-  switch (action) {
-    case "army-ability-filter": {
+
+function onArmyAction(button: HTMLButtonElement, action: string | undefined): boolean {
+  switch (action) {case "army-ability-filter": {
       const kind = button.dataset.kind;
       const filter = button.dataset.filter;
       if ((kind === "spells" || kind === "blessings" || kind === "curses") && (filter === "all" || filter === "field")) {
         armyAbilityFilters[kind] = filter;
         render();
       }
-      return;
+      return true;
     }
     case "army-ability-category": {
       const kind = button.dataset.kind;
@@ -1859,34 +1858,480 @@ function onAction(button: HTMLButtonElement): void {
         armyAbilityCategory = kind;
         render();
       }
-      return;
+      return true;
     }
-    case "toggle-help":
+    case "place-army-unit": {
+      const army = currentArmy();
+      if (!army) return true;
+      const x = Number(button.dataset.x); const y = Number(button.dataset.y);
+      addArmyUnitAt(x, y, selectedArmyPickerLevelId() ?? ""); return true;
+    }
+    case "select-army-placement": {
+      selectedArmyPlacementId = button.dataset.placementId ?? null;
+      const selected = currentArmy()?.units.find(unit => unit.id === selectedArmyPlacementId);
+      const resolved = selected ? resolveArmyLevel(armyCatalog, selected.unitId) : undefined;
+      if (resolved) armyCatalogKind = resolved.kind;
+      render(); return true;
+    }
+    case "army-catalog-kind": {
+      const kind = button.dataset.kind;
+      if (kind === "units" || kind === "buildings") { armyCatalogKind = kind; render(); }
+      return true;
+    }
+    case "remove-army-placement": {
+      const army = currentArmy();
+      if (!army) return true;
+      const id = button.dataset.placementId ?? "";
+      army.units = army.units.filter(unit => unit.id !== id);
+      if (selectedArmyPlacementId === id) selectedArmyPlacementId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "add-army-spell": addArmyAbility("spell"); return true;
+    case "add-army-blessing": addArmyAbility("blessing"); return true;
+    case "add-army-curse": addArmyAbility("curse"); return true;
+    case "select-army-ability": {
+      const id = button.dataset.abilityId ?? "";
+      const kind = button.dataset.kind;
+      const army = currentArmy();
+      const activeIds = kind === "spells" ? army?.spellIds : army?.blessingIds;
+      if (!army || !id || !activeIds?.includes(id) || (kind !== "spells" && kind !== "blessings" && kind !== "curses")) return true;
+      armyAbilityCategory = kind;
+      armyAbilitySelections[kind] = id;
+      render();
+      return true;
+    }
+    case "add-army-unit-spell": addSelectedArmyUnitSpell(); return true;
+    case "remove-army-unit-spell": {
+      const army = currentArmy();
+      if (!army || !selectedArmyPlacementId || !removeArmyUnitSpell(army, selectedArmyPlacementId, Number(button.dataset.index))) return true;
+      saveWorkspace(); render(); return true;
+    }
+    case "remove-army-spell": {
+      const army = currentArmy(); if (!army) return true;
+      army.spellIds.splice(Number(button.dataset.index), 1); saveWorkspace(); render(); return true;
+    }
+    case "remove-army-blessing": {
+      const army = currentArmy(); if (!army) return true;
+      const [removedId] = army.blessingIds.splice(Number(button.dataset.index), 1);
+      const allBlessings = armyCatalog.blessings.concat(armyCatalog.curses ?? []);
+      const removed = allBlessings.find(item => item.id === removedId);
+      const rootId = String(removed?.mechanics?.rootPersistentId ?? removed?.mechanics?.persistentId ?? removedId);
+      if (!army.blessingIds.some(id => {
+        const ability = allBlessings.find(item => item.id === id);
+        return String(ability?.mechanics?.rootPersistentId ?? ability?.mechanics?.persistentId ?? id) === rootId;
+      })) army.cellBlessingPicks = (army.cellBlessingPicks ?? []).filter(pick => pick.rootId !== rootId);
+      if (selectedArmyBattlefieldEffectId === removedId) selectedArmyBattlefieldEffectId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "cell-blessing-region": {
+      const region = button.dataset.region;
+      if (region === "boon" || region === "bane") { selectedArmyCellRegion = region; render(); }
+      return true;
+    }
+    
+    default: return false;
+  }
+}
+
+function onDialogueAction(button: HTMLButtonElement, action: string | undefined): boolean {
+  switch (action) {case "select-node":
+      workspace.activeNodeId = button.dataset.nodeId ?? null;
+      render();
+      return true;
+    case "select-editor-step":
+      activeEditorStep = Math.max(0, Number(button.dataset.step ?? 0));
+      if (currentMission()) selectedMissionEventId = null;
+      render();
+      return true;
+    case "guided-add-node":
+      activeEditorStep = 0;
+      addNode();
+      return true;
+    case "dialogue-graph-zoom-in": activeDialogueGraph?.zoom_in(); return true;
+    case "dialogue-graph-zoom-out": activeDialogueGraph?.zoom_out(); return true;
+    case "dialogue-graph-zoom-reset": activeDialogueGraph?.zoom_reset(); return true;
+    case "dialogue-graph-arrange": {
+      const dialogue = currentDialogue();
+      if (!dialogue) return true;
+      compactDialogueGraph(dialogue, root!.querySelector<HTMLElement>("[data-dialogue-node-graph]")?.clientWidth ?? 0);
+      saveWorkspace();
+      render();
+      return true;
+    }
+    case "add-node": addNode(); return true;
+    case "preview-next-line": {
+      workspace.previewLineIndex = (workspace.previewLineIndex ?? 0) + 1;
+      render();
+      return true;
+    }
+    case "preview-choice": {
+      const target = button.dataset.target ?? "";
+      if (target) {
+        workspace.activeNodeId = target;
+        workspace.previewLineIndex = 0;
+        render();
+      } else {
+        showToast("End dialogue closes this conversation.");
+      }
+      return true;
+    }
+    case "preview-reset": {
+      const record = currentDialogue();
+      if (record) {
+        workspace.activeNodeId = record.sequence.startNodeId;
+        workspace.previewLineIndex = 0;
+        render();
+      }
+      return true;
+    }
+    
+    default: return false;
+  }
+}
+
+function onMissionAction(button: HTMLButtonElement, action: string | undefined): boolean {
+  switch (action) {case "mission-add-floor": addMissionFloor(); return true;
+    case "mission-add-event": addMissionEvent(); return true;
+    case "mission-open-event": openMissionEventDialog(button.dataset.eventId ?? ""); return true;
+    case "mission-add-node-event": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      const node = floor?.nodes.find(item => item.id === selectedMissionNodeId);
+      if (!mission || !floor || !node) return true;
+      const event = {
+        id: uniqueId("event-" + (mission.events.length + 1), mission.events.map(item => item.id), "mission-event"),
+        trigger: node.kind === "Battle" || node.kind === "Boss" ? "before-battle" as const : "node-cleared" as const,
+        floorNumber: floor.number,
+        nodeId: node.id,
+        actions: []
+      };
+      mission.events.push(event);
+      selectedMissionEventId = event.id;
+      saveWorkspace();
+      render();
+      openMissionEventDialog(event.id);
+      return true;
+    }
+    case "mission-edit-events": {
+      const mission = currentMission();
+      if (!mission?.events.length) return true;
+      selectedMissionEventId = null;
+      if (editorMode === "guided") activeEditorStep = Math.max(0, activeEditorStep - 1);
+      render(); return true;
+    }
+    case "mission-select-event": {
+      const event = currentMission()?.events.find(item => item.id === button.dataset.eventId);
+      if (!event) return true;
+      selectedMissionEventId = event.id;
+      render(); return true;
+    }
+    case "mission-events-back": selectedMissionEventId = null; render(); return true;
+    case "mission-remove-event": {
+      const mission = currentMission();
+      const index = mission?.events.findIndex(item => item.id === button.dataset.eventId) ?? -1;
+      if (!mission || index < 0) return true;
+      mission.events.splice(index, 1);
+      if (selectedMissionEventId === button.dataset.eventId) selectedMissionEventId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-event-action": {
+      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      if (!event || event.actions.some(item => item.kind === "replace-player-army")) return true;
+      event.actions.push({ kind: "replace-player-army", armyId: "" });
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-second-chance": {
+      const mission = currentMission();
+      const event = mission?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      if (!mission || !event || event.actions.some(item => item.kind === "replace-player-army")) return true;
+      const dialogue = mission.questIds.length
+        ? workspace.dialogues.find(record => mission.questIds.includes(record.sequence.sequenceId))
+        : undefined;
+      const sequence = dialogue?.sequence.sequenceId ?? workspace.dialogues[0]?.sequence.sequenceId ?? "";
+      if (!event.actions.some(item => item.kind === "dialogue"))
+        event.actions.push({ kind: "dialogue", sequence, timing: "in-battle" });
+      if (!event.actions.some(item => item.kind === "grant-blessings"))
+        event.actions.push({ kind: "grant-blessings", ids: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" });
+      if (!event.actions.some(item => item.kind === "restart-battle"))
+        event.actions.push({ kind: "restart-battle" });
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-remove-event-action": {
+      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      const index = Number(button.dataset.index);
+      const editable = ["replace-player-army", "dialogue", "grant-blessings", "restart-battle"];
+      if (!event || !Number.isInteger(index) || index < 0 || index >= event.actions.length
+        || !editable.includes(event.actions[index].kind)) return true;
+      event.actions.splice(index, 1);
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-remove-floor": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      if (!mission || !floor || mission.floors.length <= 1) return true;
+      if (!window.confirm("Remove Floor " + floor.number + " and all its nodes and routes?")) return true;
+      removeMissionFloor(mission, floor.id);
+      selectedMissionFloorId = mission.floors[0]?.id ?? null;
+      selectedMissionNodeId = mission.floors[0]?.nodes[0]?.id ?? null;
+      missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
+      saveWorkspace(); render(); showToast("Floor removed."); return true;
+    }
+    case "mission-select-floor": {
+      const floor = currentMission()?.floors.find(item => item.id === button.dataset.floorId);
+      if (!floor) return true;
+      selectedMissionFloorId = floor.id;
+      selectedMissionNodeId = floor.nodes[0]?.id ?? null;
+      missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-set-floor-mode": {
+      const floor = currentMissionFloor();
+      const mode = button.dataset.mode as MissionFloorMode;
+      if (!floor || !["authored", "random", "mixed"].includes(mode)) return true;
+      if (mode !== "random" && floor.mode === "random" && floor.nodes.length === 0) {
+        const replacement = newMissionFloor(floor.number, mode);
+        floor.nodes = replacement.nodes; floor.routes = replacement.routes;
+      }
+      floor.mode = mode; missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-floor-pool-mode": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      if (!mission || !floor) return true;
+      if (floor.questPoolMode === "custom") {
+        floor.questPoolMode = "mission";
+        floor.questPoolIds = [];
+      } else {
+        floor.questPoolMode = "custom";
+        floor.questPoolIds = [...mission.questIds];
+      }
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-floor-quest": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      const questId = button.dataset.questId ?? "";
+      if (!mission || !floor || !questId || !mission.questIds.includes(questId)) return true;
+      floor.questPoolIds = floor.questPoolIds.includes(questId)
+        ? floor.questPoolIds.filter(id => id !== questId)
+        : [...floor.questPoolIds, questId];
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-shop-pool": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      const kind = button.dataset.kind as MissionRecord["settings"]["shopPoolKinds"][number];
+      if (!mission || !["Unit", "Blessing", "Research", "SpellUnlock"].includes(kind)) return true;
+      const pools = button.dataset.scope === "floor" && floor ? floor.shopPoolKinds : mission.settings.shopPoolKinds;
+      const next = pools.includes(kind) ? pools.filter(item => item !== kind) : [...pools, kind];
+      if (button.dataset.scope === "floor" && floor) floor.shopPoolKinds = next;
+      else mission.settings.shopPoolKinds = next;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-floor-shop-mode": {
+      const mission = currentMission();
+      const floor = currentMissionFloor(mission);
+      if (!mission || !floor) return true;
+      if (floor.shopPoolMode === "custom") {
+        floor.shopPoolMode = "mission";
+        floor.shopPoolKinds = [];
+      } else {
+        floor.shopPoolMode = "custom";
+        floor.shopPoolKinds = [...mission.settings.shopPoolKinds];
+      }
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-shop-offer": {
+      const nodeId = button.dataset.nodeId ?? selectedMissionNodeId;
+      const node = currentMissionFloor()?.nodes.find(item => item.id === nodeId);
+      if (!node || node.kind !== "Shop" || node.shopOffers.length >= 3) return true;
+      node.shopOffers.push({ kind: "Unit", contentId: "", price: 0 });
+      node.shopOfferMode = "exact";
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-remove-shop-offer": {
+      const node = currentMissionFloor()?.nodes.find(item => item.id === selectedMissionNodeId);
+      const index = Number(button.dataset.index);
+      if (!node || node.kind !== "Shop" || !Number.isInteger(index) || index < 0 || index >= node.shopOffers.length) return true;
+      node.shopOffers.splice(index, 1);
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-node-tool": {
+      const kind = button.dataset.kind as MissionNodeKind;
+      if (!["Start", "Battle", "Reward", "Boss", "Quest", "Shop"].includes(kind)) return true;
+      if (missionInteractionMode === "add" && missionNodeKindDraft === kind) {
+        missionInteractionMode = "select";
+      } else {
+        missionNodeKindDraft = kind;
+        missionInteractionMode = "add";
+      }
+      missionAddMenuOpen = false;
+      pendingMissionPlugFromId = null;
+      selectedMissionRouteId = null;
+      render(); return true;
+    }
+    case "mission-toggle-add-menu":
+      missionAddMenuOpen = !missionAddMenuOpen;
+      missionInteractionMode = "select";
+      render(); return true;
+    case "mission-select-mode":
+      missionInteractionMode = "select";
+      missionAddMenuOpen = false;
+      pendingMissionPlugFromId = null;
+      render(); return true;
+    case "mission-toggle-route-direction": {
+      const floor = currentMissionFloor();
+      const route = floor?.routes.find(item => item.id === button.dataset.routeId);
+      if (!route) return true;
+      route.oneWay = !route.oneWay;
+      selectedMissionRouteId = route.id;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-cell": handleMissionCell(Number(button.dataset.x), Number(button.dataset.y)); return true;
+    case "mission-node": selectMissionNode(button.dataset.nodeId ?? ""); return true;
+    case "mission-remove-node": {
+      const floor = currentMissionFloor();
+      if (!floor || !selectedMissionNodeId) return true;
+      removeMissionNode(floor, selectedMissionNodeId);
+      selectedMissionNodeId = floor.nodes[0]?.id ?? null; missionInteractionMode = "select";
+      if (editorMode === "guided") activeEditorStep = 1;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-back-to-map":
+      activeEditorStep = 1;
+      missionInteractionMode = "select";
+      missionAddMenuOpen = false;
+      pendingMissionPlugFromId = null;
+      render();
+      return true;
+    case "mission-remove-route": {
+      const floor = currentMissionFloor();
+      if (!floor) return true;
+      floor.routes = floor.routes.filter(route => route.id !== button.dataset.routeId);
+      selectedMissionRouteId = null;
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-quest": {
+      const mission = currentMission();
+      const questId = button.dataset.questId ?? "";
+      if (!mission || !questId) return true;
+      if (mission.questIds.includes(questId)) {
+        mission.questIds = mission.questIds.filter(id => id !== questId);
+        for (const floor of mission.floors) {
+          floor.questPoolIds = floor.questPoolIds.filter(id => id !== questId);
+          for (const node of floor.nodes) if (node.questId === questId) node.questId = "";
+        }
+      } else mission.questIds.push(questId);
+      saveWorkspace(); render(); return true;
+    }
+    
+    default: return false;
+  }
+}
+
+function onQuestAction(button: HTMLButtonElement, action: string | undefined): boolean {
+  switch (action) {case "new-quest": addQuest(); return true;
+    case "create-mission-node-quest": {
+      const context = missionRelatedContext("quest-node");
+      if (context) addQuest(context);
+      return true;
+    }
+    case "open-mission-node-quest": {
+      const quest = workspace.quests.find(item => item.definition.id === button.dataset.questId);
+      const context = missionRelatedContext("quest-node");
+      if (quest && context) openRelatedRecord("quest", quest.key, context);
+      return true;
+    }
+    case "open-mission-pool-quest": {
+      const quest = workspace.quests.find(item => item.definition.id === button.dataset.questId);
+      const context = missionRelatedContext("quest-pool");
+      if (quest && context) openRelatedRecord("quest", quest.key, context);
+      return true;
+    }
+    case "create-mission-pool-quest": {
+      const context = missionRelatedContext("quest-pool", true);
+      if (context) addQuest(context);
+      return true;
+    }
+    case "create-quest-battle-army": {
+      const context = questRelatedContext("army", button.dataset.targetId ?? "");
+      if (context) addArmy(context);
+      return true;
+    }
+    case "open-quest-battle-army": {
+      const army = workspace.armies.find(item => item.id === button.dataset.armyId);
+      const context = questRelatedContext("army", button.dataset.targetId ?? "");
+      if (army && context) openRelatedRecord("army", army.key, context);
+      return true;
+    }
+    case "create-quest-dialogue": {
+      const slot = button.dataset.slot as keyof QuestRecord["extension"]["dialogueLinks"];
+      if (["offer", "active", "completion", "failure"].includes(slot)) {
+        const context = questDialogueContext(slot);
+        if (context) addDialogue(context);
+      }
+      return true;
+    }
+    case "open-quest-dialogue": {
+      const dialogue = workspace.dialogues.find(item => item.sequence.sequenceId === button.dataset.dialogueId);
+      const slot = button.dataset.slot as keyof QuestRecord["extension"]["dialogueLinks"];
+      if (dialogue && ["offer", "active", "completion", "failure"].includes(slot)) {
+        const context = questDialogueContext(slot);
+        if (context) openRelatedRecord("dialogue", dialogue.key, context);
+      }
+      return true;
+    }
+    case "import-set-quest": {
+      const mission = currentMission();
+      const setId = button.dataset.setId ?? "";
+      const questId = button.dataset.questId ?? "";
+      if (!mission || !questId) return true;
+      if (workspace.quests.some(quest => quest.definition.id === questId)) {
+        if (!mission.questIds.includes(questId)) mission.questIds.push(questId);
+        saveWorkspace(); render(); return true;
+      }
+      let records: Record<string, { draft?: ContentSetDocument }> = {};
+      try { records = JSON.parse(localStorage.getItem("meowedit.v2.sets." + (getBridgeUserId() ?? "local")) ?? "{}"); } catch { /* no library */ }
+      const quest = records[setId]?.draft?.quests.find(item => item.id === questId);
+      if (!quest) { showToast("That quest is no longer available.", "warning"); return true; }
+      workspace.quests.push({ ...structuredClone(quest), key: createKey("quest") } as never);
+      mission.questIds.push(questId);
+      saveWorkspace(); render();
+      showToast("Quest added from " + setId + ".");
+      return true;
+    }
+    
+    default: return false;
+  }
+}
+
+function onChromeAction(button: HTMLButtonElement, action: string | undefined): boolean {
+  switch (action) {case "toggle-help":
       helpVisible = !helpVisible;
       persistEditorSession();
       render();
-      return;
-    case "new-dialogue": addDialogue(); return;
-    case "new-quest": addQuest(); return;
-    case "new-army": addArmy(); return;
-    case "new-mission": addMission(); return;
-    case "return-to-parent": returnToRelatedParent(); return;
+      return true;
+    case "new-dialogue": addDialogue(); return true;
+    case "new-army": addArmy(); return true;
+    case "new-mission": addMission(); return true;
+    case "return-to-parent": returnToRelatedParent(); return true;
     case "create-mission-army": {
       const context = missionRelatedContext("army");
       if (context) addArmy(context);
-      return;
+      return true;
     }
     case "open-mission-army": {
       const army = workspace.armies.find(item => item.id === button.dataset.armyId);
       const context = missionRelatedContext("army");
       if (army && context) openRelatedRecord("army", army.key, context);
-      return;
+      return true;
     }
     case "create-mission-event-army": {
       const eventId = button.dataset.eventId ?? selectedMissionEventId ?? "";
       const context = missionEventArmyContext(eventId);
       if (context) addArmy(context);
-      return;
+      return true;
     }
     case "open-mission-event-army": {
       const eventId = button.dataset.eventId ?? selectedMissionEventId ?? "";
@@ -1896,61 +2341,11 @@ function onAction(button: HTMLButtonElement): void {
         selectedMissionEventId = eventId;
         openRelatedRecord("army", army.key, context);
       }
-      return;
-    }
-    case "create-mission-node-quest": {
-      const context = missionRelatedContext("quest-node");
-      if (context) addQuest(context);
-      return;
-    }
-    case "open-mission-node-quest": {
-      const quest = workspace.quests.find(item => item.definition.id === button.dataset.questId);
-      const context = missionRelatedContext("quest-node");
-      if (quest && context) openRelatedRecord("quest", quest.key, context);
-      return;
-    }
-    case "open-mission-pool-quest": {
-      const quest = workspace.quests.find(item => item.definition.id === button.dataset.questId);
-      const context = missionRelatedContext("quest-pool");
-      if (quest && context) openRelatedRecord("quest", quest.key, context);
-      return;
-    }
-    case "create-mission-pool-quest": {
-      const context = missionRelatedContext("quest-pool", true);
-      if (context) addQuest(context);
-      return;
-    }
-    case "create-quest-battle-army": {
-      const context = questRelatedContext("army", button.dataset.targetId ?? "");
-      if (context) addArmy(context);
-      return;
-    }
-    case "open-quest-battle-army": {
-      const army = workspace.armies.find(item => item.id === button.dataset.armyId);
-      const context = questRelatedContext("army", button.dataset.targetId ?? "");
-      if (army && context) openRelatedRecord("army", army.key, context);
-      return;
-    }
-    case "create-quest-dialogue": {
-      const slot = button.dataset.slot as keyof QuestRecord["extension"]["dialogueLinks"];
-      if (["offer", "active", "completion", "failure"].includes(slot)) {
-        const context = questDialogueContext(slot);
-        if (context) addDialogue(context);
-      }
-      return;
-    }
-    case "open-quest-dialogue": {
-      const dialogue = workspace.dialogues.find(item => item.sequence.sequenceId === button.dataset.dialogueId);
-      const slot = button.dataset.slot as keyof QuestRecord["extension"]["dialogueLinks"];
-      if (dialogue && ["offer", "active", "completion", "failure"].includes(slot)) {
-        const context = questDialogueContext(slot);
-        if (context) openRelatedRecord("dialogue", dialogue.key, context);
-      }
-      return;
+      return true;
     }
     case "close-sidebar":
       setMobileSidebarOpen(false);
-      return;
+      return true;
     case "select-item": {
       const picker = document.querySelector<HTMLDialogElement>("#content-picker-dialog");
       if (picker?.open) {
@@ -1979,7 +2374,7 @@ function onAction(button: HTMLButtonElement): void {
       armyCatalogKind = "units";
       saveWorkspace();
       render();
-      return;
+      return true;
     }
     case "delete-item": {
       const type = button.dataset.type === "dialogue" ? "dialogue" : button.dataset.type === "army" ? "army" : button.dataset.type === "mission" ? "mission" : "quest";
@@ -1987,284 +2382,21 @@ function onAction(button: HTMLButtonElement): void {
       const exists = type === "dialogue"
         ? workspace.dialogues.some(item => item.key === key)
         : type === "quest" ? workspace.quests.some(item => item.key === key) : type === "army" ? workspace.armies.some(item => item.key === key) : workspace.missions.some(item => item.key === key);
-      if (!exists) return;
+      if (!exists) return true;
       deleteCandidate = { type, key };
       document.querySelector<HTMLDialogElement>("#confirm-dialog")?.showModal();
-      return;
-    }
-    case "select-node":
-      workspace.activeNodeId = button.dataset.nodeId ?? null;
-      render();
-      return;
-    case "select-editor-step":
-      activeEditorStep = Math.max(0, Number(button.dataset.step ?? 0));
-      if (currentMission()) selectedMissionEventId = null;
-      render();
-      return;
-    case "mission-add-floor": addMissionFloor(); return;
-    case "mission-add-event": addMissionEvent(); return;
-    case "mission-open-event": openMissionEventDialog(button.dataset.eventId ?? ""); return;
-    case "mission-add-node-event": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      const node = floor?.nodes.find(item => item.id === selectedMissionNodeId);
-      if (!mission || !floor || !node) return;
-      const event = {
-        id: uniqueId("event-" + (mission.events.length + 1), mission.events.map(item => item.id), "mission-event"),
-        trigger: node.kind === "Battle" || node.kind === "Boss" ? "before-battle" as const : "node-cleared" as const,
-        floorNumber: floor.number,
-        nodeId: node.id,
-        actions: []
-      };
-      mission.events.push(event);
-      selectedMissionEventId = event.id;
-      saveWorkspace();
-      render();
-      openMissionEventDialog(event.id);
-      return;
-    }
-    case "mission-edit-events": {
-      const mission = currentMission();
-      if (!mission?.events.length) return;
-      selectedMissionEventId = null;
-      if (editorMode === "guided") activeEditorStep = Math.max(0, activeEditorStep - 1);
-      render(); return;
-    }
-    case "mission-select-event": {
-      const event = currentMission()?.events.find(item => item.id === button.dataset.eventId);
-      if (!event) return;
-      selectedMissionEventId = event.id;
-      render(); return;
-    }
-    case "mission-events-back": selectedMissionEventId = null; render(); return;
-    case "mission-remove-event": {
-      const mission = currentMission();
-      const index = mission?.events.findIndex(item => item.id === button.dataset.eventId) ?? -1;
-      if (!mission || index < 0) return;
-      mission.events.splice(index, 1);
-      if (selectedMissionEventId === button.dataset.eventId) selectedMissionEventId = null;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-add-event-action": {
-      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
-      if (!event || event.actions.some(item => item.kind === "replace-player-army")) return;
-      event.actions.push({ kind: "replace-player-army", armyId: "" });
-      saveWorkspace(); render(); return;
-    }
-    case "mission-add-second-chance": {
-      const mission = currentMission();
-      const event = mission?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
-      if (!mission || !event || event.actions.some(item => item.kind === "replace-player-army")) return;
-      const dialogue = mission.questIds.length
-        ? workspace.dialogues.find(record => mission.questIds.includes(record.sequence.sequenceId))
-        : undefined;
-      const sequence = dialogue?.sequence.sequenceId ?? workspace.dialogues[0]?.sequence.sequenceId ?? "";
-      if (!event.actions.some(item => item.kind === "dialogue"))
-        event.actions.push({ kind: "dialogue", sequence, timing: "in-battle" });
-      if (!event.actions.some(item => item.kind === "grant-blessings"))
-        event.actions.push({ kind: "grant-blessings", ids: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" });
-      if (!event.actions.some(item => item.kind === "restart-battle"))
-        event.actions.push({ kind: "restart-battle" });
-      saveWorkspace(); render(); return;
-    }
-    case "mission-remove-event-action": {
-      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
-      const index = Number(button.dataset.index);
-      const editable = ["replace-player-army", "dialogue", "grant-blessings", "restart-battle"];
-      if (!event || !Number.isInteger(index) || index < 0 || index >= event.actions.length
-        || !editable.includes(event.actions[index].kind)) return;
-      event.actions.splice(index, 1);
-      saveWorkspace(); render(); return;
-    }
-    case "mission-remove-floor": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      if (!mission || !floor || mission.floors.length <= 1) return;
-      if (!window.confirm("Remove Floor " + floor.number + " and all its nodes and routes?")) return;
-      removeMissionFloor(mission, floor.id);
-      selectedMissionFloorId = mission.floors[0]?.id ?? null;
-      selectedMissionNodeId = mission.floors[0]?.nodes[0]?.id ?? null;
-      missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
-      saveWorkspace(); render(); showToast("Floor removed."); return;
-    }
-    case "mission-select-floor": {
-      const floor = currentMission()?.floors.find(item => item.id === button.dataset.floorId);
-      if (!floor) return;
-      selectedMissionFloorId = floor.id;
-      selectedMissionNodeId = floor.nodes[0]?.id ?? null;
-      missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-set-floor-mode": {
-      const floor = currentMissionFloor();
-      const mode = button.dataset.mode as MissionFloorMode;
-      if (!floor || !["authored", "random", "mixed"].includes(mode)) return;
-      if (mode !== "random" && floor.mode === "random" && floor.nodes.length === 0) {
-        const replacement = newMissionFloor(floor.number, mode);
-        floor.nodes = replacement.nodes; floor.routes = replacement.routes;
-      }
-      floor.mode = mode; missionInteractionMode = "select"; missionAddMenuOpen = false; pendingMissionPlugFromId = null; selectedMissionRouteId = null;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-toggle-floor-pool-mode": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      if (!mission || !floor) return;
-      if (floor.questPoolMode === "custom") {
-        floor.questPoolMode = "mission";
-        floor.questPoolIds = [];
-      } else {
-        floor.questPoolMode = "custom";
-        floor.questPoolIds = [...mission.questIds];
-      }
-      saveWorkspace(); render(); return;
-    }
-    case "mission-toggle-floor-quest": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      const questId = button.dataset.questId ?? "";
-      if (!mission || !floor || !questId || !mission.questIds.includes(questId)) return;
-      floor.questPoolIds = floor.questPoolIds.includes(questId)
-        ? floor.questPoolIds.filter(id => id !== questId)
-        : [...floor.questPoolIds, questId];
-      saveWorkspace(); render(); return;
-    }
-    case "mission-toggle-shop-pool": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      const kind = button.dataset.kind as MissionRecord["settings"]["shopPoolKinds"][number];
-      if (!mission || !["Unit", "Blessing", "Research", "SpellUnlock"].includes(kind)) return;
-      const pools = button.dataset.scope === "floor" && floor ? floor.shopPoolKinds : mission.settings.shopPoolKinds;
-      const next = pools.includes(kind) ? pools.filter(item => item !== kind) : [...pools, kind];
-      if (button.dataset.scope === "floor" && floor) floor.shopPoolKinds = next;
-      else mission.settings.shopPoolKinds = next;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-toggle-floor-shop-mode": {
-      const mission = currentMission();
-      const floor = currentMissionFloor(mission);
-      if (!mission || !floor) return;
-      if (floor.shopPoolMode === "custom") {
-        floor.shopPoolMode = "mission";
-        floor.shopPoolKinds = [];
-      } else {
-        floor.shopPoolMode = "custom";
-        floor.shopPoolKinds = [...mission.settings.shopPoolKinds];
-      }
-      saveWorkspace(); render(); return;
-    }
-    case "mission-add-shop-offer": {
-      const nodeId = button.dataset.nodeId ?? selectedMissionNodeId;
-      const node = currentMissionFloor()?.nodes.find(item => item.id === nodeId);
-      if (!node || node.kind !== "Shop" || node.shopOffers.length >= 3) return;
-      node.shopOffers.push({ kind: "Unit", contentId: "", price: 0 });
-      node.shopOfferMode = "exact";
-      saveWorkspace(); render(); return;
-    }
-    case "mission-remove-shop-offer": {
-      const node = currentMissionFloor()?.nodes.find(item => item.id === selectedMissionNodeId);
-      const index = Number(button.dataset.index);
-      if (!node || node.kind !== "Shop" || !Number.isInteger(index) || index < 0 || index >= node.shopOffers.length) return;
-      node.shopOffers.splice(index, 1);
-      saveWorkspace(); render(); return;
-    }
-    case "mission-node-tool": {
-      const kind = button.dataset.kind as MissionNodeKind;
-      if (!["Start", "Battle", "Reward", "Boss", "Quest", "Shop"].includes(kind)) return;
-      if (missionInteractionMode === "add" && missionNodeKindDraft === kind) {
-        missionInteractionMode = "select";
-      } else {
-        missionNodeKindDraft = kind;
-        missionInteractionMode = "add";
-      }
-      missionAddMenuOpen = false;
-      pendingMissionPlugFromId = null;
-      selectedMissionRouteId = null;
-      render(); return;
-    }
-    case "mission-toggle-add-menu":
-      missionAddMenuOpen = !missionAddMenuOpen;
-      missionInteractionMode = "select";
-      render(); return;
-    case "mission-select-mode":
-      missionInteractionMode = "select";
-      missionAddMenuOpen = false;
-      pendingMissionPlugFromId = null;
-      render(); return;
-    case "mission-toggle-route-direction": {
-      const floor = currentMissionFloor();
-      const route = floor?.routes.find(item => item.id === button.dataset.routeId);
-      if (!route) return;
-      route.oneWay = !route.oneWay;
-      selectedMissionRouteId = route.id;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-cell": handleMissionCell(Number(button.dataset.x), Number(button.dataset.y)); return;
-    case "mission-node": selectMissionNode(button.dataset.nodeId ?? ""); return;
-    case "mission-remove-node": {
-      const floor = currentMissionFloor();
-      if (!floor || !selectedMissionNodeId) return;
-      removeMissionNode(floor, selectedMissionNodeId);
-      selectedMissionNodeId = floor.nodes[0]?.id ?? null; missionInteractionMode = "select";
-      if (editorMode === "guided") activeEditorStep = 1;
-      saveWorkspace(); render(); return;
-    }
-    case "mission-back-to-map":
-      activeEditorStep = 1;
-      missionInteractionMode = "select";
-      missionAddMenuOpen = false;
-      pendingMissionPlugFromId = null;
-      render();
-      return;
-    case "mission-remove-route": {
-      const floor = currentMissionFloor();
-      if (!floor) return;
-      floor.routes = floor.routes.filter(route => route.id !== button.dataset.routeId);
-      selectedMissionRouteId = null;
-      saveWorkspace(); render(); return;
-    }
-    case "import-set-quest": {
-      const mission = currentMission();
-      const setId = button.dataset.setId ?? "";
-      const questId = button.dataset.questId ?? "";
-      if (!mission || !questId) return;
-      if (workspace.quests.some(quest => quest.definition.id === questId)) {
-        if (!mission.questIds.includes(questId)) mission.questIds.push(questId);
-        saveWorkspace(); render(); return;
-      }
-      let records: Record<string, { draft?: ContentSetDocument }> = {};
-      try { records = JSON.parse(localStorage.getItem("meowedit.v2.sets." + (getBridgeUserId() ?? "local")) ?? "{}"); } catch { /* no library */ }
-      const quest = records[setId]?.draft?.quests.find(item => item.id === questId);
-      if (!quest) { showToast("That quest is no longer available.", "warning"); return; }
-      workspace.quests.push({ ...structuredClone(quest), key: createKey("quest") } as never);
-      mission.questIds.push(questId);
-      saveWorkspace(); render();
-      showToast("Quest added from " + setId + ".");
-      return;
-    }
-    case "mission-toggle-quest": {
-      const mission = currentMission();
-      const questId = button.dataset.questId ?? "";
-      if (!mission || !questId) return;
-      if (mission.questIds.includes(questId)) {
-        mission.questIds = mission.questIds.filter(id => id !== questId);
-        for (const floor of mission.floors) {
-          floor.questPoolIds = floor.questPoolIds.filter(id => id !== questId);
-          for (const node of floor.nodes) if (node.questId === questId) node.questId = "";
-        }
-      } else mission.questIds.push(questId);
-      saveWorkspace(); render(); return;
+      return true;
     }
     case "editor-back":
       if (currentMission() && root!.querySelector(".mission-event-focus")) selectedMissionEventId = null;
       activeEditorStep = Math.max(0, activeEditorStep - 1);
       render();
-      return;
+      return true;
     case "editor-next":
       if (currentMission() && root!.querySelector(".mission-event-focus")) selectedMissionEventId = null;
       activeEditorStep = currentArmy() ? Math.min(activeEditorStep + 1, 6) : activeEditorStep + 1;
       render();
-      return;
+      return true;
     case "open-full-editor":
       editorMode = "full";
       if (currentQuest()) activeEditorStep = activeEditorStep >= 4 ? 7 : Math.min(activeEditorStep, 3);
@@ -2272,7 +2404,7 @@ function onAction(button: HTMLButtonElement): void {
       else if (currentArmy()) activeEditorStep = Math.min(activeEditorStep, 5);
       else activeEditorStep = Math.min(activeEditorStep, 4);
       render();
-      return;
+      return true;
     case "open-guided-editor": {
       const wasFull = editorMode === "full";
       editorMode = "guided";
@@ -2291,207 +2423,123 @@ function onAction(button: HTMLButtonElement): void {
         if (currentArmy()) activeEditorStep = Math.min(activeEditorStep, 5);
       }
       render();
-      return;
+      return true;
     }
     case "toggle-step-list":
       toggleGuidedStepList();
       render();
-      return;
+      return true;
     case "editor-goto-step":
       activeEditorStep = Math.max(0, Number(button.dataset.step) || 0);
       render();
-      return;
-    case "guided-add-node":
-      activeEditorStep = 0;
-      addNode();
-      return;
-    case "dialogue-graph-zoom-in": activeDialogueGraph?.zoom_in(); return;
-    case "dialogue-graph-zoom-out": activeDialogueGraph?.zoom_out(); return;
-    case "dialogue-graph-zoom-reset": activeDialogueGraph?.zoom_reset(); return;
-    case "dialogue-graph-arrange": {
-      const dialogue = currentDialogue();
-      if (!dialogue) return;
-      compactDialogueGraph(dialogue, root!.querySelector<HTMLElement>("[data-dialogue-node-graph]")?.clientWidth ?? 0);
-      saveWorkspace();
-      render();
-      return;
-    }
-    case "add-node": addNode(); return;
-    case "add-speaker": addSpeaker(Number(button.dataset.nodeIndex)); return;
-    case "add-segment": addSegment(Number(button.dataset.nodeIndex)); return;
-    case "add-action": addAction(Number(button.dataset.nodeIndex)); return;
-    case "toggle-decision": toggleDecision(Number(button.dataset.nodeIndex), Number(button.dataset.index)); return;
+      return true;
+    case "add-speaker": addSpeaker(Number(button.dataset.nodeIndex)); return true;
+    case "add-segment": addSegment(Number(button.dataset.nodeIndex)); return true;
+    case "add-action": addAction(Number(button.dataset.nodeIndex)); return true;
+    case "toggle-decision": toggleDecision(Number(button.dataset.nodeIndex), Number(button.dataset.index)); return true;
     case "remove-speaker": {
       const nodeIndex = Number(button.dataset.nodeIndex);
       const speakerIndex = Number(button.dataset.index);
       const node = currentDialogue()?.sequence.nodes[nodeIndex];
-      if (!node) return;
+      if (!node) return true;
       const [removed] = node.speakers.splice(speakerIndex, 1);
       for (const segment of node.segments) segment.speakerIds = segment.speakerIds.filter(id => id !== removed?.id);
       saveWorkspace();
       render();
-      return;
+      return true;
     }
     case "remove-segment": {
       const node = currentDialogue()?.sequence.nodes[Number(button.dataset.nodeIndex)];
       node?.segments.splice(Number(button.dataset.index), 1);
       saveWorkspace();
       render();
-      return;
+      return true;
     }
     case "remove-action": {
       const node = currentDialogue()?.sequence.nodes[Number(button.dataset.nodeIndex)];
       node?.actions.splice(Number(button.dataset.index), 1);
       saveWorkspace();
       render();
-      return;
+      return true;
     }
     case "remove-effect": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       if (button.dataset.scope === "timer") quest.extension.timer.completionEffects.splice(Number(button.dataset.index), 1);
       else quest.extension.completionEffects.splice(Number(button.dataset.index), 1);
       saveWorkspace();
       render();
-      return;
+      return true;
     }
-    case "add-effect": addEffect(button.dataset.scope ?? "standard"); return;
+    case "add-effect": addEffect(button.dataset.scope ?? "standard"); return true;
     case "add-fetch-item": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       const index = quest.extension.fetchItems.length + 1;
       quest.extension.fetchItems.push({ id: "item-" + index, displayName: "", count: 1 });
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
     case "remove-fetch-item": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       quest.extension.fetchItems.splice(Number(button.dataset.index), 1);
       quest.definition.itemId = quest.extension.fetchItems[0]?.id ?? "";
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
     case "add-battle-target": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       const index = quest.extension.battleTargets.length + 1;
       quest.extension.battleTargets.push({ id: uniqueId("battle-" + index, quest.extension.battleTargets.map(item => item.id), "battle"), label: "Battle " + index, nodeKind: "Battle", floorOffset: 0, armyId: "" });
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
     case "remove-battle-target": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       quest.extension.battleTargets.splice(Number(button.dataset.index), 1);
       if (Number(button.dataset.index) === 0 && quest.extension.battleTargets[0]) {
         quest.definition.targetNodeKind = quest.extension.battleTargets[0].nodeKind;
         quest.definition.targetFloorOffset = quest.extension.battleTargets[0].floorOffset;
       }
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
     case "add-minimum-distance": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       quest.extension.minimumNodeDistances.push({ id: createKey("distance-rule"), fromNodeKind: "QuestStart", toNodeKind: "Battle", minimumHops: 1 });
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
     case "remove-minimum-distance": {
       const quest = currentQuest();
-      if (!quest) return;
+      if (!quest) return true;
       quest.extension.minimumNodeDistances.splice(Number(button.dataset.index), 1);
-      saveWorkspace(); render(); return;
+      saveWorkspace(); render(); return true;
     }
-    case "place-army-unit": {
-      const army = currentArmy();
-      if (!army) return;
-      const x = Number(button.dataset.x); const y = Number(button.dataset.y);
-      addArmyUnitAt(x, y, selectedArmyPickerLevelId() ?? ""); return;
-    }
-    case "select-army-placement": {
-      selectedArmyPlacementId = button.dataset.placementId ?? null;
-      const selected = currentArmy()?.units.find(unit => unit.id === selectedArmyPlacementId);
-      const resolved = selected ? resolveArmyLevel(armyCatalog, selected.unitId) : undefined;
-      if (resolved) armyCatalogKind = resolved.kind;
-      render(); return;
-    }
-    case "army-catalog-kind": {
-      const kind = button.dataset.kind;
-      if (kind === "units" || kind === "buildings") { armyCatalogKind = kind; render(); }
-      return;
-    }
-    case "add-selected-army-unit": addSelectedArmyUnit(); return;
-    case "replace-army-placement": replaceSelectedArmyUnit(); return;
-    case "remove-army-placement": {
-      const army = currentArmy();
-      if (!army) return;
-      const id = button.dataset.placementId ?? "";
-      army.units = army.units.filter(unit => unit.id !== id);
-      if (selectedArmyPlacementId === id) selectedArmyPlacementId = null;
-      saveWorkspace(); render(); return;
-    }
-    case "add-army-spell": addArmyAbility("spell"); return;
-    case "add-army-blessing": addArmyAbility("blessing"); return;
-    case "add-army-curse": addArmyAbility("curse"); return;
+    case "add-selected-army-unit": addSelectedArmyUnit(); return true;
+    case "replace-army-placement": replaceSelectedArmyUnit(); return true;
     case "add-configure-battlefield-effect": {
       const id = button.dataset.abilityId ?? "";
       const kind = button.dataset.kind;
       if (kind === "blessings" || kind === "curses") addAndConfigureArmyBattlefieldEffect(id, kind);
-      return;
-    }
-    case "select-army-ability": {
-      const id = button.dataset.abilityId ?? "";
-      const kind = button.dataset.kind;
-      const army = currentArmy();
-      const activeIds = kind === "spells" ? army?.spellIds : army?.blessingIds;
-      if (!army || !id || !activeIds?.includes(id) || (kind !== "spells" && kind !== "blessings" && kind !== "curses")) return;
-      armyAbilityCategory = kind;
-      armyAbilitySelections[kind] = id;
-      render();
-      return;
-    }
-    case "add-army-unit-spell": addSelectedArmyUnitSpell(); return;
-    case "remove-army-unit-spell": {
-      const army = currentArmy();
-      if (!army || !selectedArmyPlacementId || !removeArmyUnitSpell(army, selectedArmyPlacementId, Number(button.dataset.index))) return;
-      saveWorkspace(); render(); return;
-    }
-    case "remove-army-spell": {
-      const army = currentArmy(); if (!army) return;
-      army.spellIds.splice(Number(button.dataset.index), 1); saveWorkspace(); render(); return;
-    }
-    case "remove-army-blessing": {
-      const army = currentArmy(); if (!army) return;
-      const [removedId] = army.blessingIds.splice(Number(button.dataset.index), 1);
-      const allBlessings = armyCatalog.blessings.concat(armyCatalog.curses ?? []);
-      const removed = allBlessings.find(item => item.id === removedId);
-      const rootId = String(removed?.mechanics?.rootPersistentId ?? removed?.mechanics?.persistentId ?? removedId);
-      if (!army.blessingIds.some(id => {
-        const ability = allBlessings.find(item => item.id === id);
-        return String(ability?.mechanics?.rootPersistentId ?? ability?.mechanics?.persistentId ?? id) === rootId;
-      })) army.cellBlessingPicks = (army.cellBlessingPicks ?? []).filter(pick => pick.rootId !== rootId);
-      if (selectedArmyBattlefieldEffectId === removedId) selectedArmyBattlefieldEffectId = null;
-      saveWorkspace(); render(); return;
+      return true;
     }
     case "configure-battlefield-effect": {
       const army = currentArmy();
       const id = button.dataset.abilityId ?? "";
-      if (!army?.blessingIds.includes(id)) return;
+      if (!army?.blessingIds.includes(id)) return true;
       if (button.dataset.kind === "blessings" || button.dataset.kind === "curses") {
         armyAbilityCategory = button.dataset.kind;
         armyAbilitySelections[button.dataset.kind] = id;
       }
       if (focusArmyBattlefieldEffect(id)) { render(); }
-      return;
+      return true;
     }
-    case "close-cell-blessing-focus": selectedArmyBattlefieldEffectId = null; render(); return;
-    case "cell-blessing-region": {
-      const region = button.dataset.region;
-      if (region === "boon" || region === "bane") { selectedArmyCellRegion = region; render(); }
-      return;
-    }
+    case "close-cell-blessing-focus": selectedArmyBattlefieldEffectId = null; render(); return true;
     case "pick-cell-blessing-lane":
     case "toggle-cell-blessing-cell": {
       const army = currentArmy();
       const ability = armyCatalog.blessings.concat(armyCatalog.curses ?? []).find(item => item.id === selectedArmyBattlefieldEffectId);
-      if (!army || !ability || ability.family !== "cell") return;
+      if (!army || !ability || ability.family !== "cell") return true;
       const mechanics = ability.mechanics ?? {};
       const rootId = String(mechanics.rootPersistentId ?? mechanics.persistentId ?? ability.id);
       army.cellBlessingPicks ??= [];
@@ -2509,47 +2557,22 @@ function onAction(button: HTMLButtonElement): void {
         if (index >= 0) cells.splice(index, 1);
         else {
           const capacity = Number(selectedArmyCellRegion === "boon" ? mechanics.cellCount ?? 1 : mechanics.baneCellCount ?? 1);
-          if (cells.length >= capacity) { showToast("This effect targets " + capacity + (capacity === 1 ? " field." : " fields."), "warning"); return; }
-          if (selectedArmyCellRegion === "bane" && pick.cells.some(cell => cell.x === x && cell.y === y)) { showToast("The blessing and bane fields cannot overlap.", "warning"); return; }
+          if (cells.length >= capacity) { showToast("This effect targets " + capacity + (capacity === 1 ? " field." : " fields."), "warning"); return true; }
+          if (selectedArmyCellRegion === "bane" && pick.cells.some(cell => cell.x === x && cell.y === y)) { showToast("The blessing and bane fields cannot overlap.", "warning"); return true; }
           cells.push({ x, y });
         }
         const boonReady = String(mechanics.rule) !== "RandomCells" || pick.cells.length === Number(mechanics.cellCount ?? 1);
         const baneReady = String(mechanics.baneRule) !== "RandomCells" || pick.baneCells.length === Number(mechanics.baneCellCount ?? 1);
         pick.locked = boonReady && baneReady;
       }
-      saveWorkspace(); render(); return;
-    }
-    case "preview-next-line": {
-      workspace.previewLineIndex = (workspace.previewLineIndex ?? 0) + 1;
-      render();
-      return;
-    }
-    case "preview-choice": {
-      const target = button.dataset.target ?? "";
-      if (target) {
-        workspace.activeNodeId = target;
-        workspace.previewLineIndex = 0;
-        render();
-      } else {
-        showToast("End dialogue closes this conversation.");
-      }
-      return;
-    }
-    case "preview-reset": {
-      const record = currentDialogue();
-      if (record) {
-        workspace.activeNodeId = record.sequence.startNodeId;
-        workspace.previewLineIndex = 0;
-        render();
-      }
-      return;
+      saveWorkspace(); render(); return true;
     }
     case "save-package":
       saveWorkspace();
       if (isScratch()) {
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status) status.textContent = "Saved locally";
-        return;
+        return true;
       }
       syncDraft();
       void Promise.resolve(mountOptions?.onSave()).then(message => {
@@ -2560,7 +2583,7 @@ function onAction(button: HTMLButtonElement): void {
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status) status.textContent = error instanceof Error ? error.message : "Save failed.";
       });
-      return;
+      return true;
     case "publish-package":
       saveWorkspace();
       syncDraft();
@@ -2568,15 +2591,15 @@ function onAction(button: HTMLButtonElement): void {
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status && message) status.textContent = message;
       });
-      return;
+      return true;
     case "toggle-context":
       contextCollapsed = !contextCollapsed;
       root!.querySelector(".app-layout")?.classList.toggle("context-collapsed", contextCollapsed);
-      return;
+      return true;
     case "context-toggle": {
       const id = button.dataset.group ?? "";
       const children = root!.querySelector<HTMLElement>('[data-context-group="' + id + '"]');
-      if (!children) return;
+      if (!children) return true;
       children.hidden = !children.hidden;
       setContextGroupFolded(id, children.hidden);
       const toggle = button;
@@ -2584,7 +2607,7 @@ function onAction(button: HTMLButtonElement): void {
       toggle.setAttribute("aria-expanded", String(!children.hidden));
       const caret = toggle.querySelector<HTMLElement>(".context-caret");
       if (caret) caret.textContent = children.hidden ? "▸" : "▾";
-      return;
+      return true;
     }
     case "editor-switch-tab": {
       const key = button.dataset.key ?? "";
@@ -2596,59 +2619,59 @@ function onAction(button: HTMLButtonElement): void {
         saveWorkspace();
         mountOptions?.onSwitchTab?.(button.dataset.section, key);
       }
-      return;
+      return true;
     }
     case "editor-close-tab":
       mountOptions?.onCloseTab?.(button.dataset.key ?? "");
-      return;
+      return true;
     case "exit-discard": {
       if (mountOptions?.onExitDiscard) {
         mountOptions.onExitDiscard();
-        return;
+        return true;
       }
       const section = workspace.selectedType;
       const key = workspace.selectedKey;
       if (section && key) mountOptions?.onDiscardRecord?.(section, key);
       mountOptions?.onBack();
-      return;
+      return true;
     }
     case "exit-save":
       saveWorkspace();
       syncDraft();
       void Promise.resolve(mountOptions?.onSave?.()).then(() => mountOptions?.onBack?.());
-      return;
+      return true;
     case "open-content-editor":
       saveWorkspace();
       syncDraft();
       mountOptions?.onBack();
-      return;
+      return true;
     case "assign-to-set":
       saveWorkspace();
       mountOptions?.onAssign?.();
-      return;
-    case "open-transfer": document.querySelector<HTMLDialogElement>("#transfer-dialog")?.showModal(); return;
-    case "export-active": exportActive(); return;
-    case "export-package": exportPackage(); return;
+      return true;
+    case "open-transfer": document.querySelector<HTMLDialogElement>("#transfer-dialog")?.showModal(); return true;
+    case "export-active": exportActive(); return true;
+    case "export-package": exportPackage(); return true;
     case "bridge-sign-out":
       getBridgeActions()?.signOut();
-      return;
+      return true;
     case "jump-section": {
       const section = (button.dataset.section ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
       focusedAdvancedSection = section;
       root!.querySelector<HTMLElement>("#" + section)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-      return;
+      return true;
     }
     case "open-content-picker": {
       const picker = document.querySelector<HTMLDialogElement>("#content-picker-dialog");
       if (picker && typeof picker.showModal === "function") picker.showModal();
       else picker?.setAttribute("open", "");
-      return;
+      return true;
     }
     case "close-content-picker": {
       const picker = document.querySelector<HTMLDialogElement>("#content-picker-dialog");
       if (picker && typeof picker.close === "function") picker.close();
       else picker?.removeAttribute("open");
-      return;
+      return true;
     }
     case "delete-active": {
       const dialogue = currentDialogue();
@@ -2658,7 +2681,7 @@ function onAction(button: HTMLButtonElement): void {
       deleteCandidate = dialogue ? { type: "dialogue", key: dialogue.key } :
         quest ? { type: "quest", key: quest.key } : army ? { type: "army", key: army.key } : mission ? { type: "mission", key: mission.key } : null;
       document.querySelector<HTMLDialogElement>("#confirm-dialog")?.showModal();
-      return;
+      return true;
     }
     case "toggle-sidebar": {
       if (window.innerWidth <= 900) {
@@ -2676,10 +2699,21 @@ function onAction(button: HTMLButtonElement): void {
         }
       }
       persistEditorSession();
-      return;
+      return true;
     }
+    default: return false;
   }
 }
+
+function onAction(button: HTMLButtonElement): void {
+  const action = button.dataset.action;
+  if (onArmyAction(button, action)) return;
+  if (onDialogueAction(button, action)) return;
+  if (onMissionAction(button, action)) return;
+  if (onQuestAction(button, action)) return;
+  onChromeAction(button, action);
+}
+
 
 root.addEventListener("input", event => {
   const element = event.target;
