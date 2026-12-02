@@ -1067,6 +1067,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   font-display: swap;
 }
 
+/* ---------------------------------------------------------------------------
+   Active theme layer.
+   Everything above this line is the original base stylesheet. The block below
+   re-declares the app's visual tokens and component skins and is what actually
+   renders. When changing a component's look, edit the rule in THIS section (the
+   later declaration wins) rather than the earlier base rule, and delete the
+   superseded base rule if it is no longer used.
+   --------------------------------------------------------------------------- */
 :root {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: #2f302b;
@@ -1259,8 +1267,6 @@ body { color: var(--ink); background: var(--canvas); }
 .subsection-heading h3 { font-size: 15px; }
 .section-note { max-width: 760px; margin: -5px 0 18px; color: #6d7169; font-size: 13px; line-height: 1.5; }
 .form-grid { display: grid; gap: 17px 22px; }
-.form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field { min-width: 0; gap: 6px; }
 .field-label { color: #4e534a; font-size: 12px; font-weight: 600; letter-spacing: 0; }
 .field input, .field textarea, .field select {

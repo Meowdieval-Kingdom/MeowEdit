@@ -380,9 +380,11 @@ function syncEditorTabs(state: AppState, setId: string, tabs: EditorTabState[]):
 }
 
 /** Removes a closed tab from the mounted editor chrome without navigating away. */
-function removeTabFromChrome(container: HTMLElement, key: string): void {
+function removeTabFromChrome(container: HTMLElement, section: string, key: string): void {
   container.querySelectorAll<HTMLElement>('[data-action="editor-close-tab"], .editor-tab')
-    .forEach(element => { if (element.dataset.key === key) element.remove(); });
+    .forEach(element => {
+      if (element.dataset.key === key && (element.dataset.section ?? "") === section) element.remove();
+    });
 }
 
 async function openTabTarget(container: HTMLElement, state: AppState, setId: string, tab: EditorTabState): Promise<void> {
@@ -415,8 +417,9 @@ function addEditorTab(state: AppState, setId: string, tab: EditorTabState): void
   syncEditorTabs(state, setId, next);
 }
 
-function updateActiveTab(state: AppState, setId: string, key: string, patch: Partial<EditorTabState>): void {
-  const tabs = (state.tabs[setId] ?? []).map(item => item.key === key ? { ...item, ...patch } : item);
+function updateActiveTab(state: AppState, setId: string, section: string, key: string, patch: Partial<EditorTabState>): void {
+  const tabs = (state.tabs[setId] ?? []).map(item =>
+    item.key === key && (item.section ?? "") === section ? { ...item, ...patch } : item);
   syncEditorTabs(state, setId, tabs);
 }
 
@@ -1061,19 +1064,20 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
       tabs: state.tabs[target.workspace] ?? [],
       activeTabKey: target.key,
       onSwitchTab: (section, key, step, mode) => {
-        updateActiveTab(state, target.workspace, target.key, { step, mode });
+        updateActiveTab(state, target.workspace, section, key, { step, mode });
         void openTabTarget(container, state, target.workspace, {
           workspace: target.workspace, section: section as DetailSection, key, label: key, step, mode
         });
       },
       onCloseTab: key => {
         const tabs = state.tabs[target.workspace] ?? [];
-        const index = tabs.findIndex(item => item.key === key);
-        const remaining = tabs.filter(item => item.key !== key);
+        const closed = tabs.find(item => item.key === key);
+        const index = tabs.findIndex(item => item.key === key && (item.section ?? "") === (closed?.section ?? ""));
+        const remaining = tabs.filter(item => !(item.key === key && (item.section ?? "") === (closed?.section ?? "")));
         syncEditorTabs(state, target.workspace, remaining);
         if (key !== target.key) {
           // Closing a background tab must leave the current record open.
-          removeTabFromChrome(container, key);
+          removeTabFromChrome(container, closed?.section ?? "", key);
           return;
         }
         if (remaining.length) {
@@ -1082,7 +1086,7 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
         } else if (scratch) renderBrowser(container, state);
         else renderSetView(container, state);
       },
-      onTabState: (step, mode) => updateActiveTab(state, target.workspace, target.key, { step, mode })
+      onTabState: (step, mode) => updateActiveTab(state, target.workspace, target.section, target.key, { step, mode })
     });
   } catch (error) {
     if (reloadForStaleChunk(error)) return;
@@ -1635,19 +1639,20 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
       tabs: state.tabs[state.setId] ?? [],
       activeTabKey: selected ? (state.draft[selected.section as DetailSection] as unknown as Array<{ id?: string; sequenceId?: string }>)[selected.index]?.id ?? "" : "",
       onSwitchTab: (section, key, step, mode) => {
-        updateActiveTab(state, state.setId, key, { step, mode });
+        updateActiveTab(state, state.setId, section, key, { step, mode });
         void openTabTarget(container, state, state.setId, {
           workspace: state.setId, section: section as DetailSection, key, label: key, step, mode
         });
       },
       onCloseTab: key => {
         const tabs = state.tabs[state.setId] ?? [];
-        const index = tabs.findIndex(item => item.key === key);
-        const remaining = tabs.filter(item => item.key !== key);
+        const closed = tabs.find(item => item.key === key);
+        const index = tabs.findIndex(item => item.key === key && (item.section ?? "") === (closed?.section ?? ""));
+        const remaining = tabs.filter(item => !(item.key === key && (item.section ?? "") === (closed?.section ?? "")));
         syncEditorTabs(state, state.setId, remaining);
         if (key !== route.key) {
           // Closing a background tab must leave the current record open.
-          removeTabFromChrome(container, key);
+          removeTabFromChrome(container, closed?.section ?? "", key);
           return;
         }
         if (remaining.length) {
@@ -1656,7 +1661,7 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
         } else renderSetView(container, state);
       },
       onTabState: (step, mode) => {
-        if (route.key) updateActiveTab(state, state.setId, route.key, { step, mode });
+        if (route.key) updateActiveTab(state, state.setId, route.section ?? "", route.key, { step, mode });
       },
       onBack: () => renderSetView(container, state),
       onPublish: () => publishDraft(state),

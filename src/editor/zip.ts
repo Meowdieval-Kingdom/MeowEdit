@@ -123,6 +123,7 @@ export function readStoredZip(bytes: Uint8Array): Map<string, Uint8Array> {
     }
     const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 30);
     const compression = view.getUint16(8, true);
+    const expectedCrc = view.getUint32(14, true);
     const size = view.getUint32(18, true);
     const nameLength = view.getUint16(26, true);
     const extraLength = view.getUint16(28, true);
@@ -134,7 +135,12 @@ export function readStoredZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const dataEnd = dataStart + size;
     if (dataEnd > bytes.length) throw new Error("The ZIP package is incomplete.");
     const name = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
-    files.set(name, bytes.slice(dataStart, dataEnd));
+    const data = bytes.slice(dataStart, dataEnd);
+    if (expectedCrc !== 0 && crc32(data) !== expectedCrc) {
+      throw new Error("The ZIP package failed its checksum and may be corrupt.");
+    }
+    if (files.has(name)) throw new Error("The ZIP package contains duplicate file names.");
+    files.set(name, data);
     offset = dataEnd;
   }
   if (files.size === 0) throw new Error("No files were found in this ZIP package.");
