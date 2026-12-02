@@ -902,7 +902,11 @@ function renderGuidedDialogueEditor(
         '<p class="field-hint help-copy">For mid-line timing use tags: [face=Cute], [anim=Win], [idleanim=Idle], [speed=fast], [animspeed=0.8].</p>' +
         '</details></div>';
     }).join("");
-    screen = '<div class="guided-intro help-copy"><p>Each line appears on its own with a Continue button between lines. Keep lines by the same narrator here; make a new moment when the speaker changes.</p></div>' +
+    screen = '<div class="guided-intro help-copy"><p>Each line appears on its own with a Continue button between lines. Keep lines by the same narrator here; make a new moment when the speaker changes.</p>' +
+      '<p>Place inline performance tags inside a line:</p>' +
+      '<ul class="guided-tag-list">' +
+      '<li><code>[anim=NAME]</code></li><li><code>[idleanim=NAME]</code></li><li><code>[face=NAME]</code></li>' +
+      '<li><code>[speed=N|PRESET]</code></li><li><code>[animspeed=N]</code></li></ul></div>' +
       (lines || '<div class="guided-empty"><p class="help-copy">Add a line to start.</p></div>') +
       actionButton("add-segment", "＋ Add another line", "text-button guided-add", ' data-node-index="' + nodeIndex + '"');
   } else if (node && step === 2) {
@@ -1541,15 +1545,62 @@ const MISSION_EVENT_TRIGGER_LABELS: Array<[string, string]> = [
   ["node-cleared", "After a node is cleared"]
 ];
 
+function missionActionParameterValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "id" in value)
+    return String((value as { id?: unknown }).id ?? "");
+  if (value === undefined || value === null) return "";
+  return String(value);
+}
+
+/**
+ * Reads a mission action parameter from the persisted `{ key, value }` list.
+ * Falls back to the editor's flattened action field so in-memory drafts keep
+ * rendering before they are round-tripped through the content document.
+ */
+function missionActionParameter(
+  action: MissionRecord["events"][number]["actions"][number],
+  ...keys: string[]
+): string {
+  const parameters = (action as { parameters?: unknown }).parameters;
+  if (Array.isArray(parameters))
+    for (const key of keys) {
+      const match = parameters.find(parameter =>
+        parameter && typeof parameter === "object" && (parameter as { key?: unknown }).key === key);
+      if (match) return missionActionParameterValue((match as { value?: unknown }).value);
+    }
+  for (const key of keys) {
+    const value = (action as Record<string, unknown>)[key];
+    if (value !== undefined && value !== null && value !== "") return missionActionParameterValue(value);
+  }
+  return "";
+}
+
 function missionEventSummary(event: MissionRecord["events"][number], mission: MissionRecord, workspace: Workspace): string {
   const trigger = MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? event.trigger;
   const floor = mission.floors.find(item => item.number === event.floorNumber);
   const node = floor?.nodes.find(item => item.id === event.nodeId);
   const target = event.trigger === "mission-start" ? "Mission start" :
     (floor ? "Floor " + floor.number : "All floors") + (node ? " · " + (node.label || node.kind) : " · All matching nodes");
-  const action = event.actions.find(item => item.kind === "replace-player-army");
-  const army = typeof action?.armyId === "string" ? workspace.armies.find(item => item.id === action.armyId) : undefined;
-  return trigger + " · " + target + (action ? " · Player army: " + (army?.name ?? (action.armyId || "choose an army")) : " · No supported action");
+  const actionText = event.actions.length
+    ? event.actions.map(action => {
+        if (action.kind === "replace-player-army") {
+          const armyId = missionActionParameter(action, "army", "armyId");
+          const army = workspace.armies.find(item => item.id === armyId);
+          return "Player army: " + (army?.name ?? (armyId || "choose an army"));
+        }
+        if (action.kind === "dialogue")
+          return "Dialogue: " + (missionActionParameter(action, "sequence") || "choose a dialogue");
+        if (action.kind === "grant-blessings") {
+          const count = missionActionParameter(action, "ids")
+            .split("|").map(id => id.trim()).filter(Boolean).length;
+          return "Blessings: " + count + " granted";
+        }
+        if (action.kind === "restart-battle") return "Retry the battle";
+        return "Unsupported action: " + (action.kind || "(missing kind)");
+      }).join("; ")
+    : "No actions";
+  return trigger + " · " + target + " · " + actionText;
 }
 
 function conditionReferenceId(value: unknown): string {
@@ -2404,7 +2455,7 @@ export function renderApp(
       actionButton("exit-discard", "Exit & discard", "text-button danger-text") : "") +
     (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor") : "") +
     (bridgeUserId ? actionButton("bridge-sign-out", "Sign out", "text-button bridge-sign-out") : "") +
-    (item && !guidedCompact ? helpToggleButton(helpVisible) : "") +
+    (item ? helpToggleButton(helpVisible) : "") +
     '</div>';
   let content: string;
   if (!item) {

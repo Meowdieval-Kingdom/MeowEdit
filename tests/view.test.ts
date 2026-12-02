@@ -145,7 +145,8 @@ describe("editor rendering", () => {
     expect(guided).toContain('data-action="toggle-help"');
     expect(guided).toContain('aria-pressed="false"');
     expect(guided).not.toContain("Draft saved");
-    expect(guided.match(/data-action="toggle-help"/g)).toHaveLength(1);
+    // Guided mode keeps the header toggle and now also shows the topbar toggle.
+    expect(guided.match(/data-action="toggle-help"/g)).toHaveLength(2);
 
     const guidedHelp = renderApp(workspace, rosterFixture, catalog, [], { step: 1, mode: "guided", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: true });
     expect(guidedHelp).toContain('class="app-shell guided-shell help-visible"');
@@ -264,6 +265,30 @@ describe("editor rendering", () => {
     expect(html).toContain('data-bind="events.0.actions.0.timing"');
     expect(html).toContain('data-bind="events.0.actions.1.ids"');
     expect(html).toContain("Retry the battle");
+  });
+
+  it("summarizes a battle-lost second-chance event from action parameters", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = workspace.missions[0].key;
+    const mission = workspace.missions[0];
+    const battle = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    mission.events = [{
+      id: "second-chance", trigger: "battle-lost", floorNumber: 1, nodeId: battle.id,
+      conditions: [], oneShot: "per-run",
+      actions: [
+        { kind: "dialogue", parameters: [{ key: "sequence", value: "test-dialogue" }, { key: "timing", value: "in-battle" }] },
+        { kind: "grant-blessings", parameters: [{ key: "ids", value: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" }] },
+        { kind: "restart-battle", parameters: [] }
+      ]
+    }];
+    const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: battle.id, interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
+    expect(html).toContain("When a battle is lost");
+    expect(html).toContain("Dialogue: test-dialogue");
+    expect(html).toContain("Blessings: 2 granted");
+    expect(html).toContain("Retry the battle");
+    expect(html).not.toContain("No supported action");
   });
 
   it("renders a typed conditions editor for mission events", () => {
