@@ -28,7 +28,7 @@ import { canPublish, getBridgeUserId } from "../bridge-context";
 import type { ValidationIssue } from "./validation";
 import { validateMission, validateDialogue, validateQuest } from "./validation";
 import { FACE_MOODS, IDLE_ANIMATIONS, ONE_SHOT_ANIMATIONS, SPEED_PRESETS, parseDialogueTags } from "./performance";
-import { VOICE_EVENTS } from "../content/registries";
+import { VOICE_EVENTS, CONDITIONS, ENUMS, findCondition } from "../content/registries";
 
 export type EditorMode = "guided" | "full";
 export type ArmyAbilityFilters = Record<"spells" | "blessings" | "curses", "all" | "field">;
@@ -1552,7 +1552,68 @@ function missionEventSummary(event: MissionRecord["events"][number], mission: Mi
   return trigger + " · " + target + (action ? " · Player army: " + (army?.name ?? (action.armyId || "choose an army")) : " · No supported action");
 }
 
-function renderMissionEventEditor(event: MissionRecord["events"][number], eventIndex: number, mission: MissionRecord, workspace: Workspace, mode: EditorMode, focused: boolean): string {
+function conditionReferenceId(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string")
+    return (value as { id: string }).id;
+  return "";
+}
+
+function renderMissionEventConditions(
+  event: MissionRecord["events"][number],
+  eventIndex: number,
+  workspace: Workspace,
+  catalog: ArmyCatalog
+): string {
+  const path = (field: string) => "events." + eventIndex + "." + field;
+  const eventIdAttribute = ' data-event-id="' + escapeHtml(event.id) + '"';
+  const conditions = event.conditions ?? [];
+  const conditionOptions: Array<[string, string]> = [["", "Choose a condition"],
+    ...CONDITIONS.map(entry => [entry.kind, entry.kind] as [string, string])];
+  const rows = conditions.map((condition, conditionIndex) => {
+    const conditionPath = path("conditions." + conditionIndex);
+    const entry = findCondition(condition.key);
+    const parameter = entry?.parameters[0];
+    const remove = actionButton("mission-remove-event-condition", "Remove", "text-button danger-text",
+      ' data-index="' + conditionIndex + '"' + eventIdAttribute);
+    const keyField = selectField("Condition", conditionPath + ".key", condition.key, conditionOptions, "", true);
+    let argumentField: string;
+    if (!parameter) {
+      argumentField = '<p class="field-hint help-copy">No argument</p>';
+    } else if (parameter.type === "int") {
+      argumentField = inputField(parameter.key === "threshold" ? "Lives below" : "Value",
+        conditionPath + ".value", condition.value ?? "", { type: "number", min: 0, step: 1 });
+    } else if (parameter.type === "enum") {
+      const values = parameter.values ?? (parameter.enumRef ? ENUMS[parameter.enumRef] ?? [] : []);
+      argumentField = selectField("Value", conditionPath + ".value", String(condition.value ?? ""),
+        [["", "Choose a value"], ...values.map(value => [value, value] as [string, string])], "", false);
+    } else if (parameter.type === "NamedRef") {
+      if (parameter.refKind === "quest") {
+        argumentField = selectField("Quest", conditionPath + ".value", conditionReferenceId(condition.value),
+          [["", "Choose a quest"], ...workspace.quests.map(quest =>
+            [quest.definition.id, quest.definition.title || quest.definition.id] as [string, string])], "", true);
+      } else if (parameter.refKind === "blessing") {
+        argumentField = selectField("Blessing", conditionPath + ".value", conditionReferenceId(condition.value),
+          [["", "Choose a blessing"], ...catalog.blessings.map(blessing =>
+            [blessing.id, blessing.name || blessing.id] as [string, string])], "", true);
+      } else {
+        argumentField = inputField("Reference ID", conditionPath + ".value", conditionReferenceId(condition.value),
+          { placeholder: "game-content-id" });
+      }
+    } else {
+      argumentField = inputField("Value", conditionPath + ".value", condition.value ?? "",
+        { placeholder: parameter.type === "NamedRef[]" ? "Separate IDs with |" : "Value" });
+    }
+    return '<div class="mission-event-action-row mission-event-condition-row">' +
+      '<div class="mission-event-action-heading"><strong>Condition ' + (conditionIndex + 1) + '</strong>' + remove + '</div>' +
+      '<div class="form-grid two">' + keyField + argumentField + '</div></div>';
+  }).join("");
+  return '<section class="mission-event-actions mission-event-conditions"><div class="mission-event-section-heading"><h4>Conditions</h4>' +
+    actionButton("mission-add-event-condition", "＋ Add condition", "text-button related-create", eventIdAttribute) + '</div>' +
+    (rows || '<p class="mission-event-empty-action">No conditions · this event always applies.</p>') + '</section>';
+}
+
+function renderMissionEventEditor(event: MissionRecord["events"][number], eventIndex: number, mission: MissionRecord, workspace: Workspace, catalog: ArmyCatalog, mode: EditorMode, focused: boolean): string {
   const path = (field: string) => "events." + eventIndex + "." + field;
   const eventIdAttribute = ' data-event-id="' + escapeHtml(event.id) + '"';
   const floorOptions: Array<[string, string]> = [["", "Every floor"], ...mission.floors.map(item => [String(item.number), "Floor " + item.number] as [string, string])];
@@ -1608,6 +1669,7 @@ function renderMissionEventEditor(event: MissionRecord["events"][number], eventI
     '<div class="mission-event-editor-heading"><div><span class="eyebrow">EVENT ' + (eventIndex + 1) + '</span><h3>' + escapeHtml(MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? "Mission event") + '</h3></div>' +
     (focused ? actionButton("mission-events-back", "← Events", "button button-outline") : actionButton("mission-remove-event", "Remove", "icon-button danger-icon", eventIdAttribute + ' aria-label="Remove mission event" title="Remove mission event"')) + '</div>' +
     selectField("When", path("trigger"), event.trigger, MISSION_EVENT_TRIGGER_LABELS, "", true) + targetFields +
+    renderMissionEventConditions(event, eventIndex, workspace, catalog) +
     '<section class="mission-event-actions"><div class="mission-event-section-heading"><h4>Actions</h4>' +
     (!hasReplaceAction ? actionButton("mission-add-event-action", "＋ Replace player army", "text-button related-create", eventIdAttribute) +
       actionButton("mission-add-second-chance", "＋ Second chance (dialogue + boost + retry)", "text-button related-create", eventIdAttribute) : "") + '</div>' +
@@ -1903,7 +1965,7 @@ function renderMissionEditor(
   const boards = '<section class="mission-boards-full" id="mission-floors">' + floorSetup + (mode === "full" ? (floorPoolDisclosure ? floorPoolDisclosure.replace('<details class="mission-floor-pool">', '<details class="mission-floor-pool" open>') : "") + board : "") + '</section>';
   const eventEditors = mission.events.map((event, index) =>
     '<div class="mission-event-editor-store" data-event-editor-id="' + escapeHtml(event.id) + '" hidden>' +
-    renderMissionEventEditor(event, index, mission, workspace, "full", false) + '</div>').join("");
+    renderMissionEventEditor(event, index, mission, workspace, catalog, "full", false) + '</div>').join("");
   const missionEventsSection = '<details class="mission-events-section" id="mission-events"><summary>Mission events · ' + mission.events.length + '</summary>' +
     '<div class="mission-events-overview">' + renderMissionEventsList(mission, workspace) + eventEditors + '</div></details>';
   if (mode === "full") {
@@ -1991,7 +2053,7 @@ function renderMissionEditor(
   } else if (stepName === "Events") {
     const selectedEventIndex = mission.events.findIndex(event => event.id === selectedMissionEventId);
     screen = selectedEventIndex >= 0
-      ? renderMissionEventEditor(mission.events[selectedEventIndex], selectedEventIndex, mission, workspace, mode, true)
+      ? renderMissionEventEditor(mission.events[selectedEventIndex], selectedEventIndex, mission, workspace, catalog, mode, true)
       : renderMissionEventsList(mission, workspace);
   } else {
     screen = review;

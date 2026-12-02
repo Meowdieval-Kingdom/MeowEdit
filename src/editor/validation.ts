@@ -9,7 +9,7 @@ import type {
   Workspace
 } from "./model";
 import { armyFootprintsOverlap, armyGridSize, canPlaceArmyLevel, resolveArmyLevel } from "./army-catalog";
-import { findAction, findCondition, isKnownTrigger } from "../content/registries";
+import { ENUMS, findAction, findCondition, isKnownTrigger, parameterErrors } from "../content/registries";
 import { validateDialogueTags, validatePerformanceFields, validateVoiceFields } from "./performance";
 
 export interface ValidationIssue {
@@ -314,16 +314,28 @@ export function validateMission(
 
   const events = mission.events ?? [];
   if (!uniqueValues(events.map(event => event.id))) issues.push({ level: "error", message: "Mission event IDs must be present and unique." });
-  for (const event of events) {
+  for (const [eventIndex, event] of events.entries()) {
     const label = "Mission event “" + (event.id || "(missing ID)") + "”: ";
     if (!nonEmpty(event.id)) issues.push({ level: "error", message: label + "ID is required." });
     if (event.oneShot && !["per-run", "per-node", "always"].includes(event.oneShot)) {
       issues.push({ level: "error", message: label + "one-shot policy must be per-run, per-node, or always." });
     }
-    for (const condition of event.conditions ?? []) {
-      if (!findCondition(condition.key)) {
-        issues.push({ level: "error", message: label + "condition “" + (condition.key || "(missing key)") + "” is not supported." });
+    for (const [conditionIndex, condition] of (event.conditions ?? []).entries()) {
+      const valueTarget = "events." + eventIndex + ".conditions." + conditionIndex + ".value";
+      const entry = findCondition(condition.key);
+      if (!entry) {
+        issues.push({ level: "error", message: label + "condition “" + (condition.key || "(missing key)") + "” is not supported.", target: valueTarget });
+        continue;
       }
+      const parameter = entry.parameters[0];
+      if (!parameter) {
+        // Valueless conditions must not carry an argument.
+        if (condition.value !== null && condition.value !== undefined)
+          issues.push({ level: "error", message: label + "condition “" + condition.key + "” takes no argument.", target: valueTarget });
+        continue;
+      }
+      for (const error of parameterErrors(entry, [{ key: parameter.key, value: condition.value }], ENUMS))
+        issues.push({ level: "error", message: label + "condition “" + condition.key + "”: " + error + ".", target: valueTarget });
     }
     if (!isKnownTrigger(event.trigger)) {
       issues.push({ level: "error", message: label + "choose a supported trigger." });

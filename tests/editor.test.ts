@@ -85,6 +85,30 @@ describe("editor", () => {
     await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
   });
 
+  it("adds, retargets and removes mission event conditions", async () => {
+    const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
+    const { mountEditor } = await import("../src/editor/main");
+    mountEditor({
+      setId: "editor-set", draft: fullSet, capabilities, selected: { section: "missions", index: 0 },
+      onSave: vi.fn(), onDraftChange: vi.fn(), onBack: vi.fn()
+    });
+    await vi.waitFor(() => expect(document.querySelector('[data-action="mission-add-event-condition"]')).not.toBeNull());
+    // The first event starts with two conditions; add a third.
+    document.querySelector<HTMLElement>('[data-action="mission-add-event-condition"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-bind="events.0.conditions.2.key"]')).not.toBeNull());
+    // The default condition takes no argument, so no value control is rendered.
+    expect(document.querySelector('[data-bind="events.0.conditions.2.value"]')).toBeNull();
+    // Switching to an integer condition renders a number input for its argument.
+    const key = document.querySelector<HTMLSelectElement>('[data-bind="events.0.conditions.2.key"]')!;
+    key.value = "floor-n";
+    key.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-bind="events.0.conditions.2.value"]')).not.toBeNull());
+    expect(document.querySelector('[data-bind="events.0.conditions.2.value"]')!.tagName).toBe("INPUT");
+    // Removing the row drops its bindings again.
+    document.querySelector<HTMLElement>('[data-action="mission-remove-event-condition"][data-index="2"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-bind="events.0.conditions.2.key"]')).toBeNull());
+  });
+
   it("keeps a folded context group folded across renders and marks its active branch", async () => {
     const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
     const { mountEditor } = await import("../src/editor/main");

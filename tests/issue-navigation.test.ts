@@ -138,6 +138,14 @@ const cases: Case[] = [
       draft.missions[0].events[0].conditions = [{ key: "battle-won", value: "yes" }];
     },
     reason: "invalid-parameter"
+  },
+  {
+    name: "condition argument wrong type",
+    mutate: draft => {
+      draft.missions[0].events[0].conditions = [{ key: "floor-n", value: "three" }];
+    },
+    reason: "condition-parameter",
+    bindPath: "events.0.conditions.0.value"
   }
 ];
 

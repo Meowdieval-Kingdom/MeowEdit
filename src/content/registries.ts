@@ -20,6 +20,8 @@ export const TRIGGERS: readonly string[] = registryData.triggers;
 export const INTERNAL_TRIGGERS: readonly string[] = registryData.internalTriggers;
 export const CONDITIONS: readonly RegistryEntry[] = registryData.conditions as RegistryEntry[];
 export const ACTIONS: readonly RegistryEntry[] = registryData.actions as RegistryEntry[];
+/** Named enum value lists referenced by `RegistryParameter.enumRef` (e.g. nodeKind). */
+export const ENUMS: Record<string, string[]> = registryData.enums;
 export const FEATURES: readonly string[] = registryData.features;
 export const LIMITS: Readonly<{ maxAuthoredNodesPerFloor: number }> = registryData.limits;
 export const LOCALES: readonly string[] = registryData.locales;

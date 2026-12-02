@@ -91,6 +91,32 @@ describe("content validation", () => {
     expect(issues.some(issue => issue.level === "warning" && issue.message.includes("grant-token") && issue.message.includes("preserved in export"))).toBe(true);
   });
 
+  it("flags unknown and mistyped mission event conditions with a value path", () => {
+    const workspace = workspaceFixture();
+    const mission = workspace.missions[0];
+    const battle = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    mission.events = [{
+      id: "conditional", trigger: "before-battle", floorNumber: 1, nodeId: battle.id,
+      conditions: [
+        { key: "mystery", value: null },
+        { key: "floor-n", value: "three" },
+        { key: "battle-won", value: "yes" }
+      ],
+      actions: [{ kind: "replace-player-army", armyId: workspace.armies[0].id }]
+    }];
+    const errors = validateMission(mission, workspace, catalog).filter(issue => issue.level === "error");
+    expect(errors.some(issue => issue.message.includes("mystery") && issue.target === "events.0.conditions.0.value")).toBe(true);
+    expect(errors.some(issue => issue.message.includes("floor-n") && issue.target === "events.0.conditions.1.value")).toBe(true);
+    expect(errors.some(issue => issue.message.includes("takes no argument") && issue.target === "events.0.conditions.2.value")).toBe(true);
+
+    mission.events[0].conditions = [
+      { key: "floor-n", value: 3 },
+      { key: "node-kind", value: "Boss" },
+      { key: "battle-won", value: null }
+    ];
+    expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
+  });
+
   it("validates authored board preview units against the runtime unit catalog", () => {
     const workspace = workspaceFixture();
     const mission = workspace.missions[0];

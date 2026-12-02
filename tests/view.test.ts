@@ -266,6 +266,38 @@ describe("editor rendering", () => {
     expect(html).toContain("Retry the battle");
   });
 
+  it("renders a typed conditions editor for mission events", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = workspace.missions[0].key;
+    const battle = workspace.missions[0].floors[0].nodes.find(node => node.kind === "Battle")!;
+    workspace.missions[0].events = [{
+      id: "conditional", trigger: "before-battle", floorNumber: 1, nodeId: battle.id,
+      conditions: [
+        { key: "floor-n", value: 3 },
+        { key: "node-kind", value: "Boss" },
+        { key: "quest-id", value: "test-quest" },
+        { key: "battle-won", value: null }
+      ],
+      actions: [{ kind: "replace-player-army", armyId: "test-army" }]
+    }];
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: "mission-key" });
+    expect(html).toContain("Conditions");
+    expect(html).toContain('data-action="mission-add-event-condition"');
+    expect(html).toContain('data-action="mission-remove-event-condition"');
+    // Each row binds its key and typed argument to the persisted condition path.
+    expect(html).toContain('data-bind="events.0.conditions.0.key"');
+    expect(html).toContain('<input type="number" data-bind="events.0.conditions.0.value"');
+    expect(html).toContain('data-bind="events.0.conditions.1.value"');
+    expect(html).toContain('data-bind="events.0.conditions.2.value"');
+    // The enum argument offers the node kinds, and the quest argument offers roster quests.
+    expect(html).toContain(">Boss</option>");
+    expect(html).toContain(">Test Quest</option>");
+    // A condition that takes no argument shows the "No argument" hint instead of an input.
+    expect(html).toContain("No argument");
+    expect(html).not.toContain('data-bind="events.0.conditions.3.value"');
+  });
+
   it("renders open-content tabs when more than one record is open", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";

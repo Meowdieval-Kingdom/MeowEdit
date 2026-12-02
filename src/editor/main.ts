@@ -32,6 +32,7 @@ import { EditorNavigationHistory, type RelatedEditorReturnContext } from "./edit
 import { defaultEditorSession, loadEditorSession, saveEditorSession } from "./editor-session";
 import { includeArmyUnitsInRoster } from "./roster";
 import { getBridgeActions, getBridgeUserId } from "../bridge-context";
+import { CONDITIONS, findCondition } from "../content/registries";
 import type { ContentSetDocument, GameCapabilities } from "../content/types";
 import { workspaceToDraft } from "./convert";
 import { hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
@@ -655,6 +656,13 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   if (missionDocument && eventNodePath) {
     const missionEvent = missionDocument.events[Number(eventNodePath[1])];
     if (missionEvent) reconcileMissionEventTarget(missionEvent, missionDocument);
+  }
+  const eventConditionKeyPath = path.match(/^events\.(\d+)\.conditions\.(\d+)\.key$/);
+  if (missionDocument && eventConditionKeyPath) {
+    const condition = missionDocument.events[Number(eventConditionKeyPath[1])]?.conditions?.[Number(eventConditionKeyPath[2])];
+    const entry = findCondition(String(value ?? ""));
+    // A condition that takes no argument must not carry a stale value.
+    if (condition && (!entry || entry.parameters.length === 0)) condition.value = null;
   }
   if (shopOfferKindPath && missionDocument) {
     const offer = missionDocument.floors[Number(shopOfferKindPath[1])]?.nodes[Number(shopOfferKindPath[2])]?.shopOffers[Number(shopOfferKindPath[3])];
@@ -2069,6 +2077,20 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
       if (!event || !Number.isInteger(index) || index < 0 || index >= event.actions.length
         || !editable.includes(event.actions[index].kind)) return true;
       event.actions.splice(index, 1);
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-event-condition": {
+      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      if (!event) return true;
+      event.conditions ??= [];
+      event.conditions.push({ key: CONDITIONS[0]?.kind ?? "", value: null });
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-remove-event-condition": {
+      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      const index = Number(button.dataset.index);
+      if (!event || !event.conditions || !Number.isInteger(index) || index < 0 || index >= event.conditions.length) return true;
+      event.conditions.splice(index, 1);
       saveWorkspace(); render(); return true;
     }
     case "mission-remove-floor": {
