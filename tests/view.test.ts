@@ -267,6 +267,44 @@ describe("editor rendering", () => {
     expect(html).toContain("Retry the battle");
   });
 
+  it("renders a battle-lost event exactly once in the mission events overview", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = workspace.missions[0].key;
+    const mission = workspace.missions[0];
+    const battle = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    mission.events = [{
+      id: "thrower-second-chance", trigger: "battle-lost", floorNumber: 1, nodeId: battle.id,
+      conditions: [], oneShot: "per-run",
+      actions: [
+        { kind: "dialogue", sequence: "test-dialogue", timing: "in-battle" },
+        { kind: "grant-blessings", ids: "Blessing - Bulwark [Keyword]" },
+        { kind: "restart-battle" }
+      ]
+    }];
+    const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: "start", interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
+    const renderOverview = (selectedMissionEventId: string | null) => {
+      const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view, selectedMissionEventId });
+      return dom(html).querySelector(".mission-events-overview") as HTMLElement;
+    };
+    // Form <option> labels are control data, not rendered overview copy, so ignore them.
+    const visibleTriggerCount = (overview: HTMLElement) => {
+      const clone = overview.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll("option").forEach(option => option.remove());
+      return ((clone.textContent ?? "").match(/When a battle is lost/g) ?? []).length;
+    };
+
+    const listOverview = renderOverview(null);
+    expect(listOverview.querySelectorAll(".mission-event-list-row")).toHaveLength(1);
+    expect(visibleTriggerCount(listOverview)).toBe(1);
+
+    // Focusing an event replaces its row with the editor instead of duplicating it.
+    const focusedOverview = renderOverview("thrower-second-chance");
+    expect(focusedOverview.querySelector('[data-action="mission-select-event"]')).toBeNull();
+    expect(focusedOverview.querySelector(".mission-event-editor")).not.toBeNull();
+    expect(visibleTriggerCount(focusedOverview)).toBe(1);
+  });
+
   it("summarizes a battle-lost second-chance event from action parameters", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "mission";

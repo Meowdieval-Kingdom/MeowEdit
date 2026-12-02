@@ -1576,8 +1576,16 @@ function missionActionParameter(
   return "";
 }
 
+function missionEventTriggerLabel(event: MissionRecord["events"][number]): string {
+  return MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? "Mission event";
+}
+
+/**
+ * Summarizes an event's target and actions. The trigger is rendered separately as
+ * the event's heading, so it is intentionally excluded here to avoid printing the
+ * same trigger twice for a single event.
+ */
 function missionEventSummary(event: MissionRecord["events"][number], mission: MissionRecord, workspace: Workspace): string {
-  const trigger = MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? event.trigger;
   const floor = mission.floors.find(item => item.number === event.floorNumber);
   const node = floor?.nodes.find(item => item.id === event.nodeId);
   const target = event.trigger === "mission-start" ? "Mission start" :
@@ -1600,7 +1608,7 @@ function missionEventSummary(event: MissionRecord["events"][number], mission: Mi
         return "Unsupported action: " + (action.kind || "(missing kind)");
       }).join("; ")
     : "No actions";
-  return trigger + " · " + target + " · " + actionText;
+  return target + " · " + actionText;
 }
 
 function conditionReferenceId(value: unknown): string {
@@ -1717,7 +1725,7 @@ function renderMissionEventEditor(event: MissionRecord["events"][number], eventI
   const idField = mode === "full" ? inputField("Event ID", path("id"), event.id, { placeholder: "intro-army" }) :
     '<details class="advanced-rule-disclosure"><summary>Advanced · stable event ID</summary>' + inputField("Event ID", path("id"), event.id, { placeholder: "intro-army" }) + '</details>';
   return '<section class="mission-event-editor' + (focused ? " mission-event-focus" : "") + '" data-mission-event="' + escapeHtml(event.id) + '">' +
-    '<div class="mission-event-editor-heading"><div><span class="eyebrow">EVENT ' + (eventIndex + 1) + '</span><h3>' + escapeHtml(MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? "Mission event") + '</h3></div>' +
+    '<div class="mission-event-editor-heading"><div><span class="eyebrow">EVENT ' + (eventIndex + 1) + '</span><h3>' + escapeHtml(missionEventTriggerLabel(event)) + '</h3></div>' +
     (focused ? actionButton("mission-events-back", "← Events", "button button-outline") : actionButton("mission-remove-event", "Remove", "icon-button danger-icon", eventIdAttribute + ' aria-label="Remove mission event" title="Remove mission event"')) + '</div>' +
     selectField("When", path("trigger"), event.trigger, MISSION_EVENT_TRIGGER_LABELS, "", true) + targetFields +
     renderMissionEventConditions(event, eventIndex, workspace, catalog) +
@@ -1727,8 +1735,10 @@ function renderMissionEventEditor(event: MissionRecord["events"][number], eventI
     (actionRows || '<p class="mission-event-empty-action">Add an action to this event.</p>') + '</section>' + idField + '</section>';
 }
 
-function renderMissionEventsList(mission: MissionRecord, workspace: Workspace): string {
-  const rows = mission.events.map(event => '<div class="mission-event-list-row"><button type="button" class="mission-event-list-main" data-action="mission-select-event" data-event-id="' + escapeHtml(event.id) + '"><strong>' + escapeHtml(MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? "Mission event") + '</strong><span>' + escapeHtml(missionEventSummary(event, mission, workspace)) + '</span></button>' +
+function renderMissionEventsList(mission: MissionRecord, workspace: Workspace, catalog: ArmyCatalog, mode: EditorMode, selectedMissionEventId: string | null = null): string {
+  const rows = mission.events.map((event, index) => event.id === selectedMissionEventId
+    ? renderMissionEventEditor(event, index, mission, workspace, catalog, mode, true)
+    : '<div class="mission-event-list-row"><button type="button" class="mission-event-list-main" data-action="mission-select-event" data-event-id="' + escapeHtml(event.id) + '"><strong>' + escapeHtml(missionEventTriggerLabel(event)) + '</strong><span>' + escapeHtml(missionEventSummary(event, mission, workspace)) + '</span></button>' +
     actionButton("mission-remove-event", "Remove", "icon-button danger-icon", ' data-event-id="' + escapeHtml(event.id) + '" aria-label="Remove mission event" title="Remove mission event"') + '</div>').join("");
   return '<section class="mission-event-list"><div class="mission-event-list-heading">' + actionButton("mission-add-event", "＋ Add event", "button button-outline") + '</div>' +
     (rows || '<p class="mission-event-empty">No mission events yet.</p>') + '</section>';
@@ -1898,7 +1908,7 @@ function renderMissionEditor(
     const nodeEventsMarkup = !selectedNode ? "" : '<div class="mission-node-events"><div class="mission-node-events-head"><strong>Events on this node · ' + nodeEvents.length + '</strong>' +
       actionButton("mission-add-node-event", "＋ Add event", "button button-small button-outline") + '</div>' +
       (nodeEvents.length ? nodeEvents.map(event => '<button type="button" class="mission-node-event-row" data-action="mission-open-event" data-event-id="' + escapeHtml(event.id) + '">' +
-        escapeHtml(MISSION_EVENT_TRIGGER_LABELS.find(([value]) => value === event.trigger)?.[1] ?? "Mission event") + ' · ' +
+        escapeHtml(missionEventTriggerLabel(event)) + ' · ' +
         escapeHtml(missionEventSummary(event, mission, workspace)) + '</button>').join("") : '<p class="help-copy">No events on this node yet.</p>') + '</div>';
     nodeProperties = selectedNode ? '<div class="mission-node-inspector"><div class="mission-inspector-heading"><div><h3>' + escapeHtml(selectedNode.kind) + '</h3></div>' + actionButton("mission-remove-node", "Remove node", "text-button danger-text") + '</div>' +
       inputField("Node name", path("label"), selectedNode.label, { placeholder: selectedNode.kind + " node" }) + nodeEventsMarkup +
@@ -2018,7 +2028,8 @@ function renderMissionEditor(
     '<div class="mission-event-editor-store" data-event-editor-id="' + escapeHtml(event.id) + '" hidden>' +
     renderMissionEventEditor(event, index, mission, workspace, catalog, "full", false) + '</div>').join("");
   const missionEventsSection = '<details class="mission-events-section" id="mission-events"><summary>Mission events · ' + mission.events.length + '</summary>' +
-    '<div class="mission-events-overview">' + renderMissionEventsList(mission, workspace) + eventEditors + '</div></details>';
+    '<div class="mission-events-overview">' + renderMissionEventsList(mission, workspace, catalog, "full", selectedMissionEventId) + '</div>' +
+    eventEditors + '</details>';
   if (mode === "full") {
     const sections = [
       { id: "mission-basics", label: "Basics" }, { id: "mission-floors", label: "Floors" },
@@ -2065,7 +2076,7 @@ function renderMissionEditor(
   ].join("");
   const eventReview = '<section class="mission-event-review"><div class="mission-event-list-heading"><div><h2>Mission events</h2></div>' +
     (mission.events.length ? actionButton("mission-edit-events", "Edit events", "button button-outline") : actionButton("mission-add-event", "＋ Add event", "button button-outline")) + '</div>' +
-    (mission.events.length ? reviewList("Configured events", mission.events.map(event => missionEventSummary(event, mission, workspace))) : '<p class="mission-event-empty">Optional · change run data at mission milestones.</p>') + '</section>';
+    (mission.events.length ? reviewList("Configured events", mission.events.map(event => missionEventTriggerLabel(event) + " · " + missionEventSummary(event, mission, workspace))) : '<p class="mission-event-empty">Optional · change run data at mission milestones.</p>') + '</section>';
   const review = '<section class="mission-review"><div class="mission-review-heading"><h1>Review your mission</h1><p class="help-copy">' + (isSettingsOnly ? "Check the randomizer and run settings before exporting." : "Check the board and quest references before exporting.") + '</p></div>' +
     '<dl class="mission-review-summary">' + reviewRows + '</dl>' + (mission.description ? '<p class="mission-review-description">' + escapeHtml(mission.description) + '</p>' : '') +
     '<div class="mission-floor-reviews">' + floorReviews + '</div>' +
@@ -2105,7 +2116,7 @@ function renderMissionEditor(
     const selectedEventIndex = mission.events.findIndex(event => event.id === selectedMissionEventId);
     screen = selectedEventIndex >= 0
       ? renderMissionEventEditor(mission.events[selectedEventIndex], selectedEventIndex, mission, workspace, catalog, mode, true)
-      : renderMissionEventsList(mission, workspace);
+      : renderMissionEventsList(mission, workspace, catalog, mode, selectedMissionEventId);
   } else {
     screen = review;
   }
