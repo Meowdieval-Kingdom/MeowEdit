@@ -871,7 +871,7 @@ function renderGuidedDialogueEditor(
       ? '<div class="guided-speaker-fields">' +
         unitPicker("Character", speakerPath, speaker.unitId, roster, "Choose by character name.") +
         speakerNameField("Display name", "nodes." + nodeIndex + ".speakers.0.displayName", speaker.displayName, speaker.unitId, roster) +
-        '<details class="guided-speaker-options"><summary>Speaker options</summary>' +
+        '<details class="guided-speaker-options"' + (isStartNode ? " open" : "") + '><summary>Speaker options</summary>' +
         selectField("Portrait side", "nodes." + nodeIndex + ".speakers.0.side", speaker.side, [["left", "Left"], ["right", "Right"]], "") +
         narratorDefaultsControls("nodes." + nodeIndex + ".speakers.0", speaker) +
         '</details>' +
