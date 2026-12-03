@@ -66,6 +66,41 @@ describe("published-set validation rules", () => {
     expect(validateContentSet(set, caps).issues.map(issue => issue.message)).toEqual([]);
   });
 
+  it("validates dialogue vocabulary against the capability snapshot", () => {
+    const base: ContentSetDocument = {
+      schemaVersion: 2,
+      set: { schemaVersion: 2, setId: "tutorial-dialogues", name: localized("Tutorial"), description: localized(""),
+        displayOrder: 0, kind: "missions", missionOrder: [] },
+      quests: [], armies: [], missions: [],
+      dialogues: [{ schemaVersion: 2, sequenceId: "tutorial", startNodeId: "greeting", pauseMode: "pause",
+        defaultCharactersPerSecond: 30, nodes: [{ id: "greeting", headline: localized(""), textSpeed: "default" as never,
+          speakers: [{ id: "elder", unitId: namedRef(caps.ids.units[0]), displayName: localized("Village Elder"),
+            side: "left", mood: "Normal" }], segments: [], actions: [] }] }]
+    };
+    expect(validateContentSet(base, caps).issues.map(issue => issue.message)).toEqual([]);
+    const face = structuredClone(base);
+    (face.dialogues[0].nodes[0].speakers[0] as { mood: string }).mood = "Smug";
+    const faceIssues = validateContentSet(face, caps).issues;
+    expect(faceIssues.some(issue => issue.reason === "invalid-enum"
+      && issue.path.replace(/\[(\d+)\]/g, ".$1") === "dialogues.0.nodes.0.speakers.0.mood")).toBe(true);
+    const segment = structuredClone(base);
+    segment.dialogues[0].nodes[0].segments = [{ speakerIds: ["elder"], text: localized("Hi [anim=Backflip]"),
+      anim: "Backflip" } as never];
+    const animIssues = validateContentSet(segment, caps).issues;
+    expect(animIssues.some(issue => issue.reason === "invalid-value"
+      && issue.path.replace(/\[(\d+)\]/g, ".$1") === "dialogues.0.nodes.0.segments.0.anim")).toBe(true);
+    expect(animIssues.some(issue => issue.reason === "invalid-value"
+      && issue.path.replace(/\[(\d+)\]/g, ".$1") === "dialogues.0.nodes.0.segments.0.text[tag]")).toBe(true);
+    const speed = structuredClone(base);
+    (speed.dialogues[0].nodes[0].speakers[0] as { defaultSpeed: { preset: string } }).defaultSpeed = { preset: "turbo" };
+    expect(validateContentSet(speed, caps).issues.some(issue => issue.reason === "invalid-enum"
+      && issue.path.replace(/\[(\d+)\]/g, ".$1") === "dialogues.0.nodes.0.speakers.0.defaultSpeed.preset")).toBe(true);
+    const voice = structuredClone(base);
+    (voice.dialogues[0].nodes[0].segments as unknown as Array<Record<string, unknown>>) = [{ speakerIds: ["elder"], text: localized("Hi"), voiceEvent: "event:/Sfx/Nope" }];
+    expect(validateContentSet(voice, caps).issues.some(issue => issue.reason === "invalid-value"
+      && issue.path.replace(/\[(\d+)\]/g, ".$1") === "dialogues.0.nodes.0.segments.0.voiceEvent")).toBe(true);
+  });
+
   it("still flags duplicate dialogue records within the dialogues section", () => {
     const set: ContentSetDocument = {
       schemaVersion: 2,

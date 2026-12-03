@@ -59,6 +59,18 @@
     "actions": { "$ref": "#/$defs/kindList" },
     "conditions": { "$ref": "#/$defs/kindList" },
     "voiceEvents": { "$ref": "#/$defs/kindList" },
+    "dialogue": {
+      "type": "object",
+      "required": ["faceMoods", "oneShotAnimations", "idleAnimations", "speedPresets", "voiceEvents"],
+      "properties": {
+        "faceMoods": { "$ref": "#/$defs/kindList" },
+        "oneShotAnimations": { "$ref": "#/$defs/kindList" },
+        "idleAnimations": { "$ref": "#/$defs/kindList" },
+        "speedPresets": { "$ref": "#/$defs/kindList" },
+        "voiceEvents": { "$ref": "#/$defs/kindList" }
+      },
+      "additionalProperties": false
+    },
     "parameters": {
       "description": "'<kind>.<parameterKey>' -> descriptor from §6. Enum values travel in the descriptor.",
       "type": "object",

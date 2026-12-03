@@ -339,6 +339,14 @@ export interface GameCapabilities {
   triggers: string[];
   actions: string[];
   conditions: string[];
+  voiceEvents?: string[];
+  dialogue: {
+    faceMoods: string[];
+    oneShotAnimations: string[];
+    idleAnimations: string[];
+    speedPresets: string[];
+    voiceEvents: string[];
+  };
   parameters: Record<string, ParameterDescriptor>;
   enums: {
     nodeKind: string[];

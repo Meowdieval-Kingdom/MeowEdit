@@ -13,6 +13,7 @@ const outputPath = path.resolve(outputIndex >= 0 ? process.argv[outputIndex + 1]
 const registryPath = path.join(projectDirectory, "contract", "content", "registries.json");
 const catalogPath = path.join(projectDirectory, "public", "army-catalog.json");
 const rosterPath = path.join(projectDirectory, "public", "unit-roster.json");
+const dialogueCatalogPath = path.join(gameRoot, "Assets", "Meowdieval", "Resources", "Dialogue", "dialogue-animation-catalog.json");
 
 function readJson(file) {
   if (!existsSync(file)) throw new Error("Could not find " + file + ". Generate it first (see tools/README.md).");
@@ -27,6 +28,7 @@ function readJson(file) {
 const registries = readJson(registryPath);
 const catalog = readJson(catalogPath);
 const roster = readJson(rosterPath);
+const dialogueCatalog = readJson(dialogueCatalogPath);
 
 // §6: appVersion is Unity PlayerSettings.bundleVersion (Application.version). ProjectVersion.txt
 // holds the Unity editor version and must never be used here.
@@ -108,6 +110,13 @@ const manifest = {
   actions,
   conditions,
   voiceEvents: registries.voiceEvents ?? [],
+  dialogue: {
+    faceMoods: ["Normal", "Cute", "Sleeping", "Hurt", "Confused", "Mad"],
+    oneShotAnimations: [...(dialogueCatalog.oneShotAnimations ?? [])],
+    idleAnimations: [...(dialogueCatalog.idleAnimations ?? [])],
+    speedPresets: (dialogueCatalog.speedPresets ?? []).map(preset => preset.name),
+    voiceEvents: [...(registries.voiceEvents ?? [])]
+  },
   parameters,
   enums,
   features,

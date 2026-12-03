@@ -4,7 +4,7 @@
   "schemaVersions": [
     2
   ],
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "triggers": [
     "mission-start",
     "floor-entered",
@@ -73,6 +73,45 @@
     "event:/Sfx/CatSpeech 10",
     "event:/Sfx/CatSpeech 6 Single"
   ],
+  "dialogue": {
+    "faceMoods": [
+      "Normal",
+      "Cute",
+      "Sleeping",
+      "Hurt",
+      "Confused",
+      "Mad"
+    ],
+    "oneShotAnimations": [
+      "Attack",
+      "Ability",
+      "Win"
+    ],
+    "idleAnimations": [
+      "Idle",
+      "IdleVariant1",
+      "IdleVariant2",
+      "Walk",
+      "AttackLoop"
+    ],
+    "speedPresets": [
+      "default",
+      "fast",
+      "slow"
+    ],
+    "voiceEvents": [
+      "event:/Sfx/CatSpeech",
+      "event:/Sfx/CatSpeech 2",
+      "event:/Sfx/CatSpeech 3",
+      "event:/Sfx/CatSpeech 4",
+      "event:/Sfx/CatSpeech 5",
+      "event:/Sfx/CatSpeech 6",
+      "event:/Sfx/CatSpeech 8",
+      "event:/Sfx/CatSpeech 9",
+      "event:/Sfx/CatSpeech 10",
+      "event:/Sfx/CatSpeech 6 Single"
+    ]
+  },
   "parameters": {
     "replace-player-army.army": {
       "type": "NamedRef",

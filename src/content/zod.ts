@@ -249,19 +249,19 @@ export const dialogueDocumentSchema = z.object({
   sequenceId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
   startNodeId: z.string().min(1),
   pauseMode: z.string(),
-  defaultCharactersPerSecond: z.number(),
+  defaultCharactersPerSecond: z.number().positive(),
   nodes: z.array(z.object({
     id: z.string().min(1),
     headline: localizedTextSchema,
-    textSpeed: z.number(),
+    textSpeed: z.union([z.string(), z.number()]),
     speakers: z.array(z.object({
       id: z.string(), unitId: namedRefSchema, displayName: localizedTextSchema, side: z.string(), mood: z.string(),
       defaultSpeed: dialogueSpeedSettingSchema.optional(),
       defaultFace: z.string().optional(),
       defaultIdleAnim: z.string().optional(),
-      defaultAnimSpeed: z.number().positive().optional(),
+      defaultAnimSpeed: z.number().nonnegative().optional(),
       defaultVoiceEvent: z.string().optional(),
-      defaultVoicePitch: z.number().optional()
+      defaultVoicePitch: z.number().nonnegative().optional()
     }).strict()),
     segments: z.array(z.object({
       speakerIds: z.array(z.string()), text: localizedTextSchema,
@@ -269,9 +269,9 @@ export const dialogueDocumentSchema = z.object({
       face: z.string().optional(),
       anim: z.string().optional(),
       idleAnim: z.string().optional(),
-      animSpeed: z.number().positive().optional(),
+      animSpeed: z.number().nonnegative().optional(),
       voiceEvent: z.string().optional(),
-      voicePitch: z.number().optional()
+      voicePitch: z.number().nonnegative().optional()
     }).strict()),
     actions: z.array(z.object({
       label: localizedTextSchema,
@@ -310,6 +310,13 @@ export const gameCapabilitiesSchema = z.object({
   actions: z.array(z.string()),
   conditions: z.array(z.string()),
   voiceEvents: z.array(z.string()),
+  dialogue: z.object({
+    faceMoods: z.array(z.string()),
+    oneShotAnimations: z.array(z.string()),
+    idleAnimations: z.array(z.string()),
+    speedPresets: z.array(z.string()),
+    voiceEvents: z.array(z.string())
+  }).strict(),
   parameters: z.record(z.string(), parameterDescriptorSchema),
   enums: z.object({
     nodeKind: z.array(z.string()),

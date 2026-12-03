@@ -206,7 +206,7 @@ function enumIssue(value: unknown, allowed: readonly string[], path: string, lab
   if (value === undefined) return null;
   if (typeof value !== "string" || !allowed.includes(value))
     return {
-      path, code: "unknown-enum", message: label + ' "' + String(value ?? "") + '" is not a supported value.',
+      path, code: "unknown-enum", reason: "invalid-enum", message: label + ' "' + String(value ?? "") + '" is not a supported value.',
       hint: "Choose one of: " + allowed.join(", ") + ".", suggestions: [...allowed]
     };
   return null;
@@ -222,7 +222,7 @@ function pushEnumList(issues: ValidationIssue[], values: readonly string[], allo
 }
 
 function invalidValue(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
-  issues.push({ path, code: "invalid-value", severity: "error", message, hint, section, entryIndex });
+  issues.push({ path, code: "invalid-value", reason: "invalid-value", severity: "error", message, hint, section, entryIndex });
 }
 
 function missingReference(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
@@ -681,6 +681,79 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
   });
 
   set.dialogues.forEach((dialogue, dialogueIndex) => {
+    const dialogueCapabilities = capabilities.dialogue;
+    const faceAllowed = dialogueCapabilities?.faceMoods ?? [];
+    const oneShotAllowed = dialogueCapabilities?.oneShotAnimations ?? [];
+    const idleAllowed = dialogueCapabilities?.idleAnimations ?? [];
+    const speedAllowed = dialogueCapabilities?.speedPresets ?? [];
+    const voiceAllowed = new Set(dialogueCapabilities?.voiceEvents ?? capabilities.voiceEvents ?? []);
+    const hasDialogueVocabulary = faceAllowed.length > 0 && oneShotAllowed.length > 0 && idleAllowed.length > 0
+      && speedAllowed.length > 0 && voiceAllowed.size > 0;
+    const faceInsensitive = (value: string, allowed: readonly string[]) =>
+      allowed.some(candidate => candidate.toLowerCase() === value.toLowerCase());
+    const checkFace = (value: string | undefined, path: string, label: string) => {
+      if (!hasDialogueVocabulary || value == null || value === "") return;
+      if (!faceInsensitive(value, faceAllowed))
+        pushEnum(issues, value, faceAllowed, path, label);
+    };
+    const checkAnimation = (value: string | undefined, path: string, label: string, idle: boolean) => {
+      if (!hasDialogueVocabulary || value == null || value === "") return;
+      const allowed = idle ? idleAllowed : oneShotAllowed;
+      if (!faceInsensitive(value, allowed))
+        invalidValue(issues, path, label + ' "' + value + '" is not an authored ' + (idle ? "idle" : "one-shot") + ' animation.',
+          "Choose one of: " + allowed.join(", ") + ".", "dialogues", dialogueIndex);
+    };
+    const checkSpeed = (speed: { preset?: string; charactersPerSecond?: number } | undefined, path: string, label: string) => {
+      if (!hasDialogueVocabulary || !speed) return;
+      if (speed.preset != null && speed.preset !== "" && !faceInsensitive(speed.preset, speedAllowed))
+        pushEnum(issues, speed.preset, speedAllowed, path + ".preset", label + " preset");
+      const cps = speed.charactersPerSecond;
+      if (cps != null && (!Number.isFinite(cps) || cps < 0))
+        invalidValue(issues, path + ".charactersPerSecond", label + " charactersPerSecond must be finite; 0 inherits.",
+          "Use a positive number or 0.", "dialogues", dialogueIndex);
+    };
+    const checkPositiveOrZero = (value: number | undefined, path: string, label: string) => {
+      if (value == null) return;
+      if (!Number.isFinite(value) || value < 0)
+        invalidValue(issues, path, label + " must be a finite number; 0 inherits.",
+          "Use a positive number or 0.", "dialogues", dialogueIndex);
+    };
+    const checkVoice = (value: string | undefined, path: string, label: string) => {
+      if (!hasDialogueVocabulary || value == null || value === "") return;
+      if (!voiceAllowed.has(value))
+        invalidValue(issues, path, label + ' "' + value + '" is not an authored CatSpeech event.',
+          "Choose one of: " + [...voiceAllowed].join(", ") + ".", "dialogues", dialogueIndex);
+    };
+    const checkTags = (text: string, path: string) => {
+      if (!hasDialogueVocabulary || !text.includes("[")) return;
+      for (let index = 0; index < text.length; index++) {
+        if (text[index] !== "[") continue;
+        const close = text.indexOf("]", index + 1);
+        if (close < 0) continue;
+        const inner = text.slice(index + 1, close);
+        const equals = inner.indexOf("=");
+        if (equals <= 0) continue;
+        const key = inner.slice(0, equals).trim().toLowerCase();
+        const value = inner.slice(equals + 1).trim();
+        const tagPath = path + "[tag]";
+        if (!value) continue;
+        if (key === "face") checkFace(value, tagPath, "Inline [face=...]");
+        else if (key === "anim") checkAnimation(value, tagPath, "Inline [anim=...]", false);
+        else if (key === "idleanim") checkAnimation(value, tagPath, "Inline [idleanim=...]", true);
+        else if (key === "speed") {
+          const numeric = Number(value);
+          if (!(value.trim() !== "" && Number.isFinite(numeric) && numeric > 0) && !faceInsensitive(value, speedAllowed))
+            invalidValue(issues, tagPath, "Inline [speed=...] value \"" + value + "\" is invalid.",
+              "Use a positive number or " + speedAllowed.join(", ") + ".", "dialogues", dialogueIndex);
+        } else if (key === "animspeed") {
+          const numeric = Number(value);
+          if (value.trim() === "" || !Number.isFinite(numeric) || numeric <= 0)
+            invalidValue(issues, tagPath, "Inline [animspeed=...] value \"" + value + "\" is invalid.",
+              "Use a positive number.", "dialogues", dialogueIndex);
+        }
+        index = close;
+      }
+    };
     const nodeIds = new Set(dialogue.nodes.map(node => node.id));
     if (nodeIds.size !== dialogue.nodes.length)
       issues.push({
@@ -689,6 +762,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         hint: "Every moment needs its own ID.", section: "dialogues", entryIndex: dialogueIndex
       });
     dialogue.nodes.forEach((node, nodeIndex) => {
+      const nodePath = "dialogues[" + dialogueIndex + "].nodes[" + nodeIndex + "]";
       // Headline is optional in the game: when empty, speaker display names are
       // joined for the on-screen headline (DialogueSequenceData.cs:25-26).
       if (!node.headline.default.trim() && node.speakers.length === 0)
@@ -699,6 +773,27 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           hint: "Add a headline or a speaker so the game has something to show here.",
           section: "dialogues", entryIndex: dialogueIndex
         });
+      node.speakers.forEach((speaker, speakerIndex) => {
+        const speakerPath = nodePath + ".speakers[" + speakerIndex + "]";
+        checkFace(speaker.mood, speakerPath + ".mood", "Speaker mood");
+        checkFace(speaker.defaultFace, speakerPath + ".defaultFace", "Speaker defaultFace");
+        checkAnimation(speaker.defaultIdleAnim, speakerPath + ".defaultIdleAnim", "Speaker defaultIdleAnim", true);
+        checkSpeed(speaker.defaultSpeed, speakerPath + ".defaultSpeed", "Speaker defaultSpeed");
+        checkPositiveOrZero(speaker.defaultAnimSpeed, speakerPath + ".defaultAnimSpeed", "Speaker defaultAnimSpeed");
+        checkVoice(speaker.defaultVoiceEvent, speakerPath + ".defaultVoiceEvent", "Speaker defaultVoiceEvent");
+        checkPositiveOrZero(speaker.defaultVoicePitch, speakerPath + ".defaultVoicePitch", "Speaker defaultVoicePitch");
+      });
+      node.segments.forEach((segment, segmentIndex) => {
+        const segmentPath = nodePath + ".segments[" + segmentIndex + "]";
+        checkFace(segment.face, segmentPath + ".face", "Segment face");
+        checkAnimation(segment.anim, segmentPath + ".anim", "Segment anim", false);
+        checkAnimation(segment.idleAnim, segmentPath + ".idleAnim", "Segment idleAnim", true);
+        checkSpeed(segment.speed, segmentPath + ".speed", "Segment speed");
+        checkPositiveOrZero(segment.animSpeed, segmentPath + ".animSpeed", "Segment animSpeed");
+        checkVoice(segment.voiceEvent, segmentPath + ".voiceEvent", "Segment voiceEvent");
+        checkPositiveOrZero(segment.voicePitch, segmentPath + ".voicePitch", "Segment voicePitch");
+        checkTags(segment.text.default, segmentPath + ".text");
+      });
       node.actions.forEach(action => {
         if (action.targetNodeId && !nodeIds.has(action.targetNodeId))
           issues.push({

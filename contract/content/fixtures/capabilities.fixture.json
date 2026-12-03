@@ -7,6 +7,13 @@
   "actions": ["replace-player-army", "dialogue"],
   "conditions": ["choice-outcome"],
   "voiceEvents": ["event:/Sfx/CatSpeech 6 Single", "event:/Sfx/CatSpeech 8"],
+  "dialogue": {
+    "faceMoods": ["Normal", "Cute", "Sleeping", "Hurt", "Confused", "Mad"],
+    "oneShotAnimations": ["Attack", "Ability", "Win"],
+    "idleAnimations": ["Idle", "IdleVariant1", "IdleVariant2", "Walk", "AttackLoop"],
+    "speedPresets": ["default", "fast", "slow"],
+    "voiceEvents": ["event:/Sfx/CatSpeech 6 Single", "event:/Sfx/CatSpeech 8"]
+  },
   "parameters": {
     "choice-outcome.outcomeId": { "type": "string", "required": true },
     "dialogue.timing": { "type": "enum", "values": ["in-battle", "round-summary", "map", "immediate"], "required": true }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "source": "MeowEdit Content Contract, sections 6 and 7 (canonical vocabularies)",
   "triggers": [
     "mission-start",
