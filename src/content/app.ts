@@ -169,6 +169,71 @@ function isEmptyDraft(draft: ContentSetDocument): boolean {
     draft.armies.length === 0 && draft.dialogues.length === 0;
 }
 
+const emptyLabel = () => ({ default: "", locales: {} });
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const asNamedRef = (value: unknown): unknown => {
+  if (typeof value === "string") return value.trim() ? namedRef(value) : undefined;
+  if (value && typeof value === "object" && !Array.isArray(value) && typeof (value as { id?: unknown }).id === "string")
+    return value;
+  return undefined;
+};
+const asNamedRefList = (value: unknown): unknown[] => {
+  if (typeof value === "string") return value ? [namedRef(value)] : [];
+  if (!Array.isArray(value)) return [];
+  return value.map(asNamedRef).filter(Boolean);
+};
+
+/**
+ * Converts the published/backend wire draft into the editor's strict v2 shape.
+ * The backend accepts both string and NamedRef forms; MeowEdit only authors one.
+ */
+function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
+  draft.schemaVersion = 2;
+  draft.set.schemaVersion = 2;
+  for (const rawQuest of draft.quests as unknown as Record<string, unknown>[]) {
+    if (typeof rawQuest.sourceSlot === "number") rawQuest.sourceSlot = String(rawQuest.sourceSlot);
+    else if (rawQuest.sourceSlot == null) rawQuest.sourceSlot = "-1";
+    if (typeof rawQuest.speakerUnitId === "string")
+      rawQuest.speakerUnitId = rawQuest.speakerUnitId.trim() ? namedRef(rawQuest.speakerUnitId) : undefined;
+    else if (rawQuest.speakerUnitId != null && !asNamedRef(rawQuest.speakerUnitId))
+      rawQuest.speakerUnitId = undefined;
+
+    const extension = asRecord(rawQuest.meowEdit);
+    extension.schemaVersion = 2;
+    const links = asRecord(extension.dialogueLinks);
+    for (const slot of ["offer", "active", "completion", "failure"])
+      links[slot] = asNamedRefList(links[slot]);
+    extension.dialogueLinks = links;
+    if (!extension.logicKind) extension.logicKind = "standard";
+
+    const timer = asRecord(extension.timer);
+    for (const key of ["decisionId", "payOutcomeId", "waitOutcomeId", "counterId"])
+      if (!asNamedRef(timer[key])) timer[key] = namedRef("none");
+    if (!Number.isInteger(timer.counterTarget)) timer.counterTarget = 0;
+    if (!timer.counterLabel) timer.counterLabel = emptyLabel();
+    if (!timer.countEvent) timer.countEvent = "any-battle-completed";
+    if (!timer.paymentResource) timer.paymentResource = "sardines";
+    if (!Number.isInteger(timer.paymentAmount)) timer.paymentAmount = 0;
+    if (typeof timer.paymentCompletesImmediately !== "boolean") timer.paymentCompletesImmediately = false;
+    if (!Array.isArray(timer.completionEffects)) timer.completionEffects = [];
+    extension.timer = timer;
+
+    if (extension.killCount == null) extension.killCount = null;
+    else {
+      const killCount = asRecord(extension.killCount);
+      if (!killCount.targetKind) killCount.targetKind = "unit";
+      if (!asNamedRef(killCount.targetId)) killCount.targetId = namedRef("none");
+      if (!Number.isInteger(killCount.count)) killCount.count = 1;
+      extension.killCount = killCount;
+    }
+    for (const key of ["completionEffects", "fetchItems", "battleTargets", "minimumNodeDistances"])
+      if (!Array.isArray(extension[key])) extension[key] = [];
+    rawQuest.meowEdit = extension;
+  }
+  return draft;
+}
+
 /**
  * Older caches may predate the mission settings flags. Default the missing
  * booleans to true on any loaded draft so validation never fails on a phantom
@@ -527,6 +592,7 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
       .filter(([path]) => path.startsWith("dialogues/") && path.endsWith(".json"))
       .map(([, value]) => structuredClone(value))
   } as unknown as ContentSetDocument;
+  normalizeDraft(draft);
   normalizeDraftSettings(draft);
   return validateContentSet(draft, state.capabilities).valid ? draft : null;
 }
@@ -539,7 +605,7 @@ async function resetSetFromCloud(container: HTMLElement, state: AppState, setId:
     else {
       const loaded = await requestJson<{ draft: ContentSetDocument }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
-      draft = loaded.draft;
+      draft = normalizeDraft(loaded.draft);
     }
     if (!draft) return false;
     if (isEmptyDraft(draft)) {
@@ -1399,12 +1465,12 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   if (hasLocalEdits) {
     // Unsynced editor edits are authoritative: never overwrite them with a newer
     // cloud draft. renderSetView flags the newer draft with a refresh dot instead.
-    draft = local?.draft;
+    draft = normalizeDraft(local.draft);
   } else if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0 || cloudIsNewer) {
     try {
       const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
-      draft = loaded.draft;
+      draft = normalizeDraft(loaded.draft);
       version = loaded.draftVersion;
       if (cloudIsNewer) {
         // The cloud draft is authoritative and there are no local edits to protect:
@@ -1422,7 +1488,7 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
       return;
     }
   } else {
-    draft = local?.draft;
+    draft = local?.draft ? normalizeDraft(local.draft) : undefined;
   }
   // An empty local/cloud draft must never hide a published package that still has content.
   if ((!draft || isEmptyDraft(draft)) && published) {

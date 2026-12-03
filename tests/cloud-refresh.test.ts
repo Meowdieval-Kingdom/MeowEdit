@@ -125,6 +125,22 @@ describe("cloud refresh and discard", () => {
     expect(record["published-set"].draft.missions).toHaveLength(cloudDraft.missions.length);
   });
 
+  it("normalizes raw published quest fields before validation", async () => {
+    const raw = structuredClone(cloudDraft);
+    (raw.quests[0] as { sourceSlot: unknown }).sourceSlot = -1;
+    delete (raw.quests[0] as { meowEdit?: unknown }).meowEdit;
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: raw, draftVersion: 3 }
+    }));
+    setBridgeFetch(async requestPath => respond(requestPath));
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    expect(container.textContent).not.toContain("expected string, received number");
+    expect(container.textContent).not.toContain("expected object, received undefined");
+    expect(container.textContent).toContain("No validation issues");
+  });
+
   it("shows a refresh dot when unsynced local edits coexist with a newer cloud draft", async () => {
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
       "published-set": { draft: structuredClone(cloudDraft), draftVersion: 1 }
