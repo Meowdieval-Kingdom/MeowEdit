@@ -141,6 +141,29 @@ describe("cloud refresh and discard", () => {
     expect(container.textContent).toContain("No validation issues");
   });
 
+  it("normalizes raw published mission nodes before validation", async () => {
+    const raw = structuredClone(cloudDraft);
+    const node = raw.missions[0].floors[0].nodes[1] as unknown as Record<string, unknown>;
+    delete node.armyId;
+    delete node.questId;
+    delete node.rewardKind;
+    delete node.rewardAmount;
+    delete node.rewardContentId;
+    delete node.shopOfferMode;
+    delete node.shopOffers;
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: raw, draftVersion: 3 }
+    }));
+    setBridgeFetch(async requestPath => respond(requestPath));
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    expect(container.textContent).not.toContain("expected object, received undefined");
+    expect(container.textContent).not.toContain("expected string, received undefined");
+    expect(container.textContent).not.toContain("expected array, received undefined");
+    expect(container.textContent).toContain("No validation issues");
+  });
+
   it("shows a refresh dot when unsynced local edits coexist with a newer cloud draft", async () => {
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
       "published-set": { draft: structuredClone(cloudDraft), draftVersion: 1 }

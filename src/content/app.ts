@@ -191,7 +191,12 @@ const asNamedRefList = (value: unknown): unknown[] => {
 function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
   draft.schemaVersion = 2;
   draft.set.schemaVersion = 2;
-  for (const rawQuest of draft.quests as unknown as Record<string, unknown>[]) {
+  const firstArmyId = typeof draft.armies[0]?.id === "string" && draft.armies[0].id.trim() ? draft.armies[0].id : "army-1";
+  const firstQuestId = typeof draft.quests[0]?.id === "string" && draft.quests[0].id.trim() ? draft.quests[0].id : "quest-1";
+  for (const [questIndex, rawQuest] of (draft.quests as unknown as Record<string, unknown>[]).entries()) {
+    if (typeof rawQuest.id !== "string" || !rawQuest.id.trim()) rawQuest.id = `quest-${questIndex + 1}`;
+    if (!rawQuest.title) rawQuest.title = { default: `Quest ${questIndex + 1}`, locales: {} };
+    else if (typeof rawQuest.title === "string") rawQuest.title = { default: rawQuest.title, locales: {} };
     if (typeof rawQuest.sourceSlot === "number") rawQuest.sourceSlot = String(rawQuest.sourceSlot);
     else if (rawQuest.sourceSlot == null) rawQuest.sourceSlot = "-1";
     if (typeof rawQuest.speakerUnitId === "string")
@@ -230,6 +235,102 @@ function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
     for (const key of ["completionEffects", "fetchItems", "battleTargets", "minimumNodeDistances"])
       if (!Array.isArray(extension[key])) extension[key] = [];
     rawQuest.meowEdit = extension;
+  }
+
+  for (const [armyIndex, rawArmy] of (draft.armies as unknown as Record<string, unknown>[]).entries()) {
+    rawArmy.schemaVersion = 2;
+    if (typeof rawArmy.id !== "string" || !rawArmy.id.trim()) rawArmy.id = `army-${armyIndex + 1}`;
+    if (!rawArmy.name) rawArmy.name = { default: `Army ${armyIndex + 1}`, locales: {} };
+    else if (typeof rawArmy.name === "string") rawArmy.name = { default: rawArmy.name, locales: {} };
+    if (!Array.isArray(rawArmy.units)) rawArmy.units = [];
+    for (const rawUnit of rawArmy.units as unknown as Record<string, unknown>[]) {
+      if (!asNamedRef(rawUnit.unitId)) rawUnit.unitId = namedRef("none");
+      if (!Number.isInteger(rawUnit.x)) rawUnit.x = 0;
+      if (!Number.isInteger(rawUnit.y)) rawUnit.y = 0;
+      if (!Array.isArray(rawUnit.spellIds)) rawUnit.spellIds = [];
+    }
+    for (const key of ["spellIds", "blessingIds"]) if (!Array.isArray(rawArmy[key])) rawArmy[key] = [];
+    if (!Array.isArray(rawArmy.CellBlessingPicks)) rawArmy.CellBlessingPicks = [];
+  }
+
+  for (const [missionIndex, rawMission] of (draft.missions as unknown as Record<string, unknown>[]).entries()) {
+    rawMission.schemaVersion = 2;
+    if (typeof rawMission.id !== "string" || !rawMission.id.trim()) rawMission.id = `mission-${missionIndex + 1}`;
+    if (!rawMission.name) rawMission.name = { default: `Mission ${missionIndex + 1}`, locales: {} };
+    else if (typeof rawMission.name === "string") rawMission.name = { default: rawMission.name, locales: {} };
+    if (!rawMission.description) rawMission.description = emptyLabel();
+    if (!asNamedRef(rawMission.boardPreviewUnitId)) rawMission.boardPreviewUnitId = namedRef("none");
+    if (!Array.isArray(rawMission.questIds)) rawMission.questIds = [];
+    else rawMission.questIds = rawMission.questIds.map(asNamedRef).filter(Boolean);
+    if (!Array.isArray(rawMission.floors)) rawMission.floors = [];
+    if (!Array.isArray(rawMission.events)) rawMission.events = [];
+
+    for (const rawFloor of rawMission.floors as unknown as Record<string, unknown>[]) {
+      if (!rawFloor.id) rawFloor.id = "floor-1";
+      if (!Number.isInteger(rawFloor.number)) rawFloor.number = 1;
+      if (!rawFloor.mode) rawFloor.mode = "authored";
+      if (!rawFloor.questPoolMode) rawFloor.questPoolMode = "mission";
+      if (!rawFloor.shopPoolMode) rawFloor.shopPoolMode = "mission";
+      if (!Array.isArray(rawFloor.questPoolIds)) rawFloor.questPoolIds = [];
+      if (!Array.isArray(rawFloor.shopPoolKinds)) rawFloor.shopPoolKinds = [];
+      if (!rawFloor.randomSettings) rawFloor.randomSettings = {};
+      const random = asRecord(rawFloor.randomSettings);
+      if (!Number.isInteger(random.nodeCount)) random.nodeCount = 12;
+      if (!Number.isInteger(random.questNodeCount)) random.questNodeCount = 2;
+      if (!Number.isInteger(random.shopNodeCount)) random.shopNodeCount = 3;
+      rawFloor.randomSettings = random;
+      if (!Array.isArray(rawFloor.nodes)) rawFloor.nodes = [];
+      if (!Array.isArray(rawFloor.routes)) rawFloor.routes = [];
+
+      for (const rawNode of rawFloor.nodes as unknown as Record<string, unknown>[]) {
+        if (!rawNode.id) rawNode.id = "node";
+        if (!rawNode.label) rawNode.label = emptyLabel();
+        if (!rawNode.kind) rawNode.kind = "Start";
+        if (!Number.isFinite(rawNode.x)) rawNode.x = 0;
+        if (!Number.isFinite(rawNode.y)) rawNode.y = 0;
+        if (!asNamedRef(rawNode.armyId)) rawNode.armyId = namedRef(firstArmyId);
+        if (!asNamedRef(rawNode.questId)) rawNode.questId = namedRef(firstQuestId);
+        if (rawNode.enemyFactionId != null && !asNamedRef(rawNode.enemyFactionId)) rawNode.enemyFactionId = undefined;
+        if (!rawNode.rewardKind) rawNode.rewardKind = "Sardines";
+        if (!Number.isInteger(rawNode.rewardAmount)) rawNode.rewardAmount = 0;
+        if (!asNamedRef(rawNode.rewardContentId)) rawNode.rewardContentId = namedRef("none");
+        if (!rawNode.shopOfferMode) rawNode.shopOfferMode = "generated";
+        if (!Array.isArray(rawNode.shopOffers)) rawNode.shopOffers = [];
+      }
+      for (const rawRoute of rawFloor.routes as unknown as Record<string, unknown>[]) {
+        if (!rawRoute.id) rawRoute.id = "route";
+        if (!rawRoute.fromNodeId) rawRoute.fromNodeId = "";
+        if (!rawRoute.toNodeId) rawRoute.toNodeId = "";
+        if (typeof rawRoute.oneWay !== "boolean") rawRoute.oneWay = false;
+      }
+    }
+
+    if (!rawMission.settings) rawMission.settings = {};
+    const settings = asRecord(rawMission.settings);
+    if (!Number.isInteger(settings.startingLives)) settings.startingLives = 3;
+    if (!Number.isInteger(settings.startingSardines)) settings.startingSardines = 10;
+    if (!Number.isInteger(settings.startingNodeCount)) settings.startingNodeCount = 12;
+    if (!asNamedRef(settings.playerFactionId)) settings.playerFactionId = namedRef("Peasants");
+    if (typeof settings.factionSelectionEnabled !== "boolean") settings.factionSelectionEnabled = true;
+    if (typeof settings.battleShopEnabled !== "boolean") settings.battleShopEnabled = true;
+    if (!Array.isArray(settings.shopPoolKinds)) settings.shopPoolKinds = [];
+    if (!Number.isInteger(settings.questNodeCountPerRandomFloor)) settings.questNodeCountPerRandomFloor = 2;
+    if (!Number.isInteger(settings.shopNodeCountPerRandomFloor)) settings.shopNodeCountPerRandomFloor = 3;
+    if (!Number.isInteger(settings.nodeGrowthPerFloor)) settings.nodeGrowthPerFloor = 2;
+    if (typeof settings.continueWithGeneratedFloors !== "boolean") settings.continueWithGeneratedFloors = false;
+    if (typeof settings.blessingsEnabled !== "boolean") settings.blessingsEnabled = true;
+    if (typeof settings.restoreArmyAfterLoss !== "boolean") settings.restoreArmyAfterLoss = true;
+    rawMission.settings = settings;
+
+    for (const rawEvent of rawMission.events as unknown as Record<string, unknown>[]) {
+      if (!rawEvent.id) rawEvent.id = "event";
+      if (!rawEvent.trigger) rawEvent.trigger = "mission-start";
+      if (!Number.isInteger(rawEvent.floorNumber)) rawEvent.floorNumber = 0;
+      if (rawEvent.nodeId === "") rawEvent.nodeId = undefined;
+      if (!Array.isArray(rawEvent.conditions)) rawEvent.conditions = [];
+      if (!Array.isArray(rawEvent.actions)) rawEvent.actions = [];
+      if (!rawEvent.oneShot) rawEvent.oneShot = "per-run";
+    }
   }
   return draft;
 }
