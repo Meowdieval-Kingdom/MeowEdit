@@ -284,13 +284,14 @@ function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
 
       for (const rawNode of rawFloor.nodes as unknown as Record<string, unknown>[]) {
         if (!rawNode.id) rawNode.id = "node";
-        if (!rawNode.label) rawNode.label = emptyLabel();
+        if (!rawNode.label) rawNode.label = { default: String(rawNode.id), locales: {} };
+        else if (typeof rawNode.label === "string") rawNode.label = { default: rawNode.label, locales: {} };
         if (!rawNode.kind) rawNode.kind = "Start";
         if (!Number.isFinite(rawNode.x)) rawNode.x = 0;
         if (!Number.isFinite(rawNode.y)) rawNode.y = 0;
         if (!asNamedRef(rawNode.armyId)) rawNode.armyId = namedRef(firstArmyId);
         if (!asNamedRef(rawNode.questId)) rawNode.questId = namedRef(firstQuestId);
-        if (rawNode.enemyFactionId != null && !asNamedRef(rawNode.enemyFactionId)) rawNode.enemyFactionId = undefined;
+        if (!asNamedRef(rawNode.enemyFactionId)) rawNode.enemyFactionId = namedRef("Peasants");
         if (!rawNode.rewardKind) rawNode.rewardKind = "Sardines";
         if (!Number.isInteger(rawNode.rewardAmount)) rawNode.rewardAmount = 0;
         if (!asNamedRef(rawNode.rewardContentId)) rawNode.rewardContentId = namedRef("none");

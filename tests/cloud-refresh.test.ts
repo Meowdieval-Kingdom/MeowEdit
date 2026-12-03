@@ -151,6 +151,8 @@ describe("cloud refresh and discard", () => {
     delete node.rewardContentId;
     delete node.shopOfferMode;
     delete node.shopOffers;
+    node.enemyFactionId = undefined;
+    node.label = "Road battle";
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
       "published-set": { draft: raw, draftVersion: 3 }
     }));
