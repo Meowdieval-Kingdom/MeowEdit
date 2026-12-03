@@ -77,7 +77,16 @@ function humanize(key: string): string {
 }
 
 function entryName(set: ContentSetDocument, section: string, index: number): string {
-  if (section === "quests") return set.quests[index]?.title.default || set.quests[index]?.id || String(index);
+  if (section === "quests") {
+    const quest = set.quests[index] as (ContentSetDocument["quests"][number] & { title?: { default?: string } | string }) | undefined;
+    const id = typeof quest?.id === "string" && quest.id.trim() ? quest.id.trim() : "";
+    const rawTitle = quest?.title;
+    const title = (typeof rawTitle === "string" ? rawTitle : rawTitle?.default ?? "").trim();
+    if (title && id) return title + " (" + id + ")";
+    if (title) return title;
+    if (id) return id;
+    return "unnamed quest (quests." + index + ")";
+  }
   if (section === "armies") return set.armies[index]?.name.default || set.armies[index]?.id || String(index);
   if (section === "missions") return set.missions[index]?.name.default || set.missions[index]?.id || String(index);
   if (section === "dialogues") return set.dialogues[index]?.sequenceId || String(index);
@@ -247,7 +256,12 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
   const parsed = contentSetSchema.safeParse(value);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const description = describePath({ ...(value as ContentSetDocument), quests: [], armies: [], missions: [], dialogues: [] }, issue.path.join("."));
+      const raw = (value ?? {}) as Partial<ContentSetDocument>;
+      const description = describePath({
+        ...(raw as ContentSetDocument),
+        quests: Array.isArray(raw.quests) ? raw.quests : [],
+        armies: [], missions: [], dialogues: []
+      }, issue.path.join("."));
       issues.push({
         path: issue.path.join("."),
         code: "schema",

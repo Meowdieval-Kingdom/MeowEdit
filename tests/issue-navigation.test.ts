@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
 import { mountApp, editorPathsForIssue } from "../src/content/app";
-import { reasonForIssue } from "../src/content/validation";
+import { reasonForIssue, validateContentSet } from "../src/content/validation";
 import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
 
 const capabilities = JSON.parse(
@@ -237,5 +237,30 @@ describe("set-view issue navigation", () => {
     await vi.waitFor(() => expect(publish!.disabled).toBe(true));
     // The live validation summary reflects the new error without a full re-render.
     expect(container.querySelector(".global-error-dot")).not.toBeNull();
+  });
+});
+
+describe("validation entry labels", () => {
+  it("names quests with title and unique id instead of a counting index", () => {
+    const draft = clone();
+    (draft.quests[0] as { sourceSlot: unknown }).sourceSlot = -1;
+    const issue = validateContentSet(draft, capabilities).issues.find(item => item.path === "quests.0.sourceSlot");
+    expect(issue).toBeDefined();
+    expect(issue!.message).toContain("Quest \"");
+    expect(issue!.message).toContain("(" + draft.quests[0].id + ")");
+    expect(issue!.message).toContain("Source Slot");
+    expect(issue!.message).not.toContain("Quest \"0\"");
+    expect(issue!.message).not.toContain("Quest \"1\"");
+  });
+
+  it("does not fall back to a bare numeric quest label", () => {
+    const draft = clone();
+    draft.quests[0].id = "";
+    draft.quests[0].title.default = "";
+    (draft.quests[0] as { sourceSlot: unknown }).sourceSlot = -1;
+    const issue = validateContentSet(draft, capabilities).issues.find(item => item.path === "quests.0.sourceSlot");
+    expect(issue).toBeDefined();
+    expect(issue!.message).toContain("unnamed quest (quests.0)");
+    expect(issue!.message).not.toContain("Quest \"0\"");
   });
 });
