@@ -97,6 +97,34 @@ describe("cloud refresh and discard", () => {
     expect(record["published-set"].draft.missions[0].settings.restoreArmyAfterLoss).toBe(true);
   });
 
+  it("replaces an empty local/cloud draft with the published package content", async () => {
+    const empty = structuredClone(cloudDraft);
+    empty.set.name.default = "Unit Missions";
+    empty.missions = [];
+    empty.quests = [];
+    empty.armies = [];
+    empty.dialogues = [];
+    empty.set.missionOrder = [];
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: empty, draftVersion: 3 }
+    }));
+    const packed = await packContentSet(cloudDraft);
+    setBridgeFetch(async requestPath => {
+      if (requestPath.includes("/v1/editor/mission-sets/"))
+        return new Response(JSON.stringify({ setId: "published-set", draftVersion: 3, draft: empty }), { status: 200 });
+      if (requestPath.startsWith("/v1/content/missions/"))
+        return new Response(JSON.stringify({ files: packed.files }), { status: 200 });
+      return respond(requestPath, packed.files);
+    });
+
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    expect(container.textContent).not.toContain("Unit Missions");
+    expect(container.textContent).toContain("No validation issues");
+    const record = JSON.parse(localStorage.getItem("meowedit.v2.sets.author-1") ?? "{}");
+    expect(record["published-set"].draft.missions).toHaveLength(cloudDraft.missions.length);
+  });
+
   it("shows a refresh dot when unsynced local edits coexist with a newer cloud draft", async () => {
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
       "published-set": { draft: structuredClone(cloudDraft), draftVersion: 1 }

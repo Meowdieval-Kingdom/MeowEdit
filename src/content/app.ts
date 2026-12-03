@@ -163,6 +163,12 @@ function isCurrentDraft(value: unknown): value is ContentSetDocument {
     Array.isArray(draft.missions) && Array.isArray(draft.dialogues);
 }
 
+/** A local/cloud draft with no records cannot shadow a published package that has content. */
+function isEmptyDraft(draft: ContentSetDocument): boolean {
+  return draft.missions.length === 0 && draft.quests.length === 0 &&
+    draft.armies.length === 0 && draft.dialogues.length === 0;
+}
+
 /**
  * Older caches may predate the mission settings flags. Default the missing
  * booleans to true on any loaded draft so validation never fails on a phantom
@@ -507,7 +513,7 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
   const pkg = await requestJson<{ files: Array<{ path: string; content: string }> }>(
     "/v1/content/missions/" + encodeURIComponent(packageId));
   const files = new Map(pkg.files.map(file => [file.path, JSON.parse(file.content) as Record<string, unknown>]));
-  const { schemaVersion: _schemaVersion, ...setDocument } = files.get("set.json") ?? {};
+  const setDocument = files.get("set.json") ?? {};
   const extension = files.get("extensions/meowedit-v1.json") as { quests?: unknown[] } | undefined;
   const quests = ((files.get("quests/Definitions.json") as { quests?: unknown[] } | undefined)?.quests ?? [])
     .map((quest, index) => ({ ...(quest as object), meowEdit: extension?.quests?.[index] ?? {} }));
@@ -536,6 +542,10 @@ async function resetSetFromCloud(container: HTMLElement, state: AppState, setId:
       draft = loaded.draft;
     }
     if (!draft) return false;
+    if (isEmptyDraft(draft)) {
+      const publishedDraft = await fetchPublishedAsDraft(state, setId).catch(() => null);
+      if (publishedDraft && !isEmptyDraft(publishedDraft)) draft = publishedDraft;
+    }
     normalizeDraftSettings(draft);
     clearWorkspace(setId);
     state.pending = state.pending.filter(item => item.setId !== setId);
@@ -1380,7 +1390,8 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   const summary = state.sets.find(item => item.setId === setId);
   const localVersion = local?.draftVersion ?? 0;
   const cloudVersion = summary?.draftVersion ?? 0;
-  const hasLocalEdits = hasUnsyncedWorkspace(setId);
+  const localIsEmpty = !local?.draft || isEmptyDraft(local.draft);
+  const hasLocalEdits = hasUnsyncedWorkspace(setId) && !localIsEmpty;
   const published = local?.publishedPackageId ?? summary?.publishedPackageId;
   const cloudIsNewer = cloudVersion > localVersion;
   let draft: ContentSetDocument | undefined;
@@ -1412,6 +1423,21 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
     }
   } else {
     draft = local?.draft;
+  }
+  // An empty local/cloud draft must never hide a published package that still has content.
+  if ((!draft || isEmptyDraft(draft)) && published) {
+    try {
+      const publishedDraft = await fetchPublishedAsDraft(state, setId);
+      if (publishedDraft && !isEmptyDraft(publishedDraft)) {
+        draft = publishedDraft;
+        version = summary?.draftVersion ?? version;
+        localStorage.setItem(localKey(), JSON.stringify({
+          ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published }
+        }));
+      }
+    } catch {
+      // Keep the existing draft; the normal validation message will explain why it cannot publish.
+    }
   }
   state.setId = setId;
   if (!draft) {
