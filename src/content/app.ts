@@ -333,6 +333,48 @@ function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
       if (!rawEvent.oneShot) rawEvent.oneShot = "per-run";
     }
   }
+
+  for (const [dialogueIndex, rawDialogue] of (draft.dialogues as unknown as Record<string, unknown>[]).entries()) {
+    rawDialogue.schemaVersion = 2;
+    if (typeof rawDialogue.sequenceId !== "string" || !rawDialogue.sequenceId.trim())
+      rawDialogue.sequenceId = `dialogue-${dialogueIndex + 1}`;
+    if (!Array.isArray(rawDialogue.nodes)) rawDialogue.nodes = [];
+    const rawNodes = rawDialogue.nodes as Record<string, unknown>[];
+    if (!rawDialogue.startNodeId && (rawNodes[0] as { id?: string } | undefined)?.id)
+      rawDialogue.startNodeId = (rawNodes[0] as { id: string }).id;
+    if (!rawDialogue.pauseMode) rawDialogue.pauseMode = "pause";
+    if (!Number.isFinite(rawDialogue.defaultCharactersPerSecond) || Number(rawDialogue.defaultCharactersPerSecond) <= 0)
+      rawDialogue.defaultCharactersPerSecond = 30;
+
+    for (const rawNode of rawNodes) {
+      if (!rawNode.id) rawNode.id = "node";
+      if (!rawNode.headline) rawNode.headline = emptyLabel();
+      else if (typeof rawNode.headline === "string") rawNode.headline = { default: rawNode.headline, locales: {} };
+      if (rawNode.textSpeed == null) rawNode.textSpeed = "default";
+      if (!Array.isArray(rawNode.speakers)) rawNode.speakers = [];
+      if (!Array.isArray(rawNode.segments)) rawNode.segments = [];
+      if (!Array.isArray(rawNode.actions)) rawNode.actions = [];
+
+      for (const rawAction of rawNode.actions as unknown as Record<string, unknown>[]) {
+        if (rawAction.targetNodeId == null) rawAction.targetNodeId = "";
+        else if (typeof rawAction.targetNodeId !== "string") rawAction.targetNodeId = String(rawAction.targetNodeId);
+        if (!rawAction.label) rawAction.label = emptyLabel();
+        else if (typeof rawAction.label === "string") rawAction.label = { default: rawAction.label, locales: {} };
+      }
+      for (const rawSegment of rawNode.segments as unknown as Record<string, unknown>[]) {
+        if (!Array.isArray(rawSegment.speakerIds)) rawSegment.speakerIds = [];
+        if (!rawSegment.text) rawSegment.text = emptyLabel();
+        else if (typeof rawSegment.text === "string") rawSegment.text = { default: rawSegment.text, locales: {} };
+      }
+      for (const rawSpeaker of rawNode.speakers as unknown as Record<string, unknown>[]) {
+        if (!rawSpeaker.id) rawSpeaker.id = "speaker";
+        if (!rawSpeaker.displayName) rawSpeaker.displayName = emptyLabel();
+        else if (typeof rawSpeaker.displayName === "string") rawSpeaker.displayName = { default: rawSpeaker.displayName, locales: {} };
+        if (!rawSpeaker.side) rawSpeaker.side = "left";
+        if (!rawSpeaker.mood) rawSpeaker.mood = "Normal";
+      }
+    }
+  }
   return draft;
 }
 

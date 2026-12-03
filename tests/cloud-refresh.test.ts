@@ -153,6 +153,8 @@ describe("cloud refresh and discard", () => {
     delete node.shopOffers;
     node.enemyFactionId = undefined;
     node.label = "Road battle";
+    const action = (raw.dialogues[0].nodes[0].actions[0] ?? {}) as unknown as Record<string, unknown>;
+    delete action.targetNodeId;
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
       "published-set": { draft: raw, draftVersion: 3 }
     }));
