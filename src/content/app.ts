@@ -739,7 +739,21 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
   } as unknown as ContentSetDocument;
   normalizeDraft(draft);
   normalizeDraftSettings(draft);
-  return validateContentSet(draft, state.capabilities).valid ? draft : null;
+  let validation = validateContentSet(draft, state.capabilities);
+  if (!validation.valid) {
+    // Older deployed bundles may not know the vfx fields yet. Strip only those
+    // optional fields so a newer published draft can still be opened.
+    for (const dialogue of draft.dialogues) {
+      for (const node of dialogue.nodes ?? []) {
+        for (const segment of node.segments ?? []) {
+          delete (segment as { vfx?: unknown }).vfx;
+          delete (segment as { vfxLoop?: unknown }).vfxLoop;
+        }
+      }
+    }
+    validation = validateContentSet(draft, state.capabilities);
+  }
+  return validation.valid ? draft : null;
 }
 
 /** Replaces the set's local authoring state with a fresh cloud copy. */
@@ -1803,8 +1817,10 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     SECTION_LABELS[section] + "</button></h3>" +
     (items.length ? items.map((_, index) => {
       const count = issueCount(section, index);
+      const hidden = (items[index] as { hidden?: boolean }).hidden === true;
       return '<div class="set-row"><div class="set-row-main"><strong>' +
         escapeHtml(entryLabel(draft, section, index)) + "</strong></div>" +
+        (hidden ? '<span class="set-badge draft" title="Hidden from player list">Hidden</span>' : "") +
         (count ? '<span class="set-badge draft" title="' + count + ' validation issue(s)">⚠ ' + count + "</span>" : "") +
         '<button type="button" class="text-button icon-button" data-export-item="' + section + ":" + index +
         '" title="Export JSON" aria-label="Export ' + escapeHtml(entryLabel(draft, section, index)) + '">↧</button>' +
