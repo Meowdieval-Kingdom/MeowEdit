@@ -26,6 +26,7 @@ export interface SetDocument {
   minAppVersion?: string;
   requiredCapabilities?: string[];
   shopPools?: ShopPoolDefinition[];
+  hidden?: boolean;
 }
 
 export interface CompletionEffect {
@@ -125,6 +126,7 @@ export interface QuestDocument {
   speakerIdleAnim?: string;
   speakerAnimSpeed?: number;
   meowEdit: MeowEditQuestExtension;
+  hidden?: boolean;
 }
 
 export interface ArmyUnitPlacement {
@@ -150,6 +152,7 @@ export interface ArmyDocument {
   spellIds: NamedRef[];
   blessingIds: NamedRef[];
   CellBlessingPicks: CellBlessingPick[];
+  hidden?: boolean;
 }
 
 export interface MissionSettings {
@@ -256,6 +259,7 @@ export interface MissionDocument {
   floors: MissionFloor[];
   events: MissionEvent[];
   settings: MissionSettings;
+  hidden?: boolean;
 }
 
 export interface DialogueDecision {
@@ -326,6 +330,7 @@ export interface DialogueDocument {
   pauseMode: string;
   defaultCharactersPerSecond: number;
   nodes: DialogueNode[];
+  hidden?: boolean;
 }
 
 export interface ContentSetDocument {

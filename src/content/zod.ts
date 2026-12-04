@@ -62,7 +62,8 @@ export const setDocumentSchema = z.object({
     exactOffers: z.array(z.object({
       kind: z.enum(shopPoolKinds), contentId: namedRefSchema, price: z.number().int().nonnegative()
     }).strict()).optional()
-  }).strict()).optional()
+  }).strict()).optional(),
+  hidden: z.boolean().optional()
 }).strict();
 
 const completionEffectSchema = z.object({
@@ -155,7 +156,8 @@ export const questDocumentSchema = z.object({
   speakerFace: z.string().optional(),
   speakerIdleAnim: z.string().optional(),
   speakerAnimSpeed: z.number().positive().optional(),
-  meowEdit: meowEditQuestExtensionSchema
+  meowEdit: meowEditQuestExtensionSchema,
+  hidden: z.boolean().optional()
 }).strict();
 
 export const armyDocumentSchema = z.object({
@@ -176,7 +178,8 @@ export const armyDocumentSchema = z.object({
     Cells: z.array(z.object({}).passthrough()),
     Locked: z.boolean(),
     BaneCells: z.array(z.object({}).passthrough())
-  }).strict())
+  }).strict()),
+  hidden: z.boolean().optional()
 }).strict();
 
 const missionSettingsSchema = z.object({
@@ -254,7 +257,8 @@ export const missionDocumentSchema = z.object({
     actions: z.array(z.object({ kind: z.enum(actions), parameters: z.array(parameterSchema) }).strict()),
     oneShot: z.enum(["per-run", "per-node", "always"])
   }).strict()),
-  settings: missionSettingsSchema
+  settings: missionSettingsSchema,
+  hidden: z.boolean().optional()
 }).strict();
 
 export const dialogueDocumentSchema = z.object({
@@ -296,7 +300,8 @@ export const dialogueDocumentSchema = z.object({
         defaultContinue: z.boolean()
       }).strict()
     }).strict())
-  }).strict()).min(1)
+  }).strict()).min(1),
+  hidden: z.boolean().optional()
 }).strict();
 
 export const contentSetSchema = z.object({

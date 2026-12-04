@@ -1831,6 +1831,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-back-browser>Dashboard</button>' +
     '<span class="version-tag">' + APP_VERSION + '</span>' +
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
+    '<button type="button" class="text-button" data-toggle-set-hidden aria-pressed="' + (draft.set.hidden === true) + '">' + (draft.set.hidden === true ? "Hidden" : "Visible") + '</button>' +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>' +
     escapeHtml(draft.set.name.default || state.setId) + "</h1><p>" +
@@ -1896,6 +1897,13 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   container.querySelector<HTMLElement>("[data-toggle-help]")?.addEventListener("click", () => {
     state.help = !state.help;
     syncSession(state);
+    renderSetView(container, state);
+  });
+  container.querySelector<HTMLElement>("[data-toggle-set-hidden]")?.addEventListener("click", () => {
+    state.draft.set.hidden = state.draft.set.hidden !== true;
+    state.dirty = true;
+    state.validation = validateContentSet(state.draft, state.capabilities);
+    persistLocal(state);
     renderSetView(container, state);
   });
   container.querySelectorAll<HTMLElement>("[data-add-set-item]").forEach(button => button.addEventListener("click", () => {

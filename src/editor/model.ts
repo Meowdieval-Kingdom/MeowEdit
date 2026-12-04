@@ -208,6 +208,7 @@ export interface ArmyRecord {
   spellIds: string[];
   blessingIds: string[];
   cellBlessingPicks?: ArmyCellBlessingPick[];
+  hidden?: boolean;
 }
 
 export type AdventureNodeKind = "Start" | "Battle" | "Reward" | "Boss" | "Quest" | "Shop";
@@ -342,6 +343,7 @@ export interface MissionRecord {
   floors: MissionFloor[];
   events: MissionEvent[];
   settings: MissionSettings;
+  hidden?: boolean;
 }
 
 export interface ArmyCatalogLevel {
@@ -416,12 +418,14 @@ export interface QuestRecord {
   extraDialogueLinks?: Partial<Record<"offer" | "active" | "completion" | "failure", string[]>>;
   /** True when the structured draft had no authored kill-count objective. */
   killCountWasNull?: boolean;
+  hidden?: boolean;
 }
 
 export interface DialogueRecord {
   key: string;
   sequenceIdAuto?: boolean;
   sequence: DialogueSequence;
+  hidden?: boolean;
 }
 
 export interface Workspace {
@@ -435,6 +439,7 @@ export interface Workspace {
   activeNodeId: string | null;
   /** Reusable shop pools defined for this set. */
   shopPools?: ShopPoolDefinition[];
+  setHidden?: boolean;
   /** Preview-only index of the current line inside a multi-line moment. */
   previewLineIndex?: number;
 }

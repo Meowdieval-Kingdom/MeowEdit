@@ -89,6 +89,14 @@ function inputField(
     '</label>';
 }
 
+function checkboxField(label: string, path: string, checked: boolean, hint = ""): string {
+  return '<label class="field field-checkbox">' +
+    '<span class="field-label">' + escapeHtml(label) + '</span>' +
+    '<input type="checkbox" data-bind="' + escapeHtml(path) + '"' + (checked ? ' checked' : '') + '>' +
+    (hint ? '<span class="field-hint help-copy">' + escapeHtml(hint) + '</span>' : "") +
+    '</label>';
+}
+
 function textAreaField(label: string, path: string, value: unknown, hint = "", rows = 3): string {
   return '<label class="field">' +
     '<span class="field-label">' + escapeHtml(label) + '</span>' +
@@ -553,6 +561,7 @@ function renderDialogueNodeEditor(
       '<div class="section-heading"><div><h2>Set up this conversation</h2></div></div>' +
       '<div class="form-grid two">' +
       inputField("Dialogue ID (system managed)", "sequenceId", record.sequence.sequenceId, { readOnly: true, hint: "Generated automatically; cannot be changed." }) +
+      checkboxField("Hidden from player list", "hidden", record.hidden === true, "Published but omitted from dialogue selection.") +
       selectField("Dialogue opens at", "startNodeId", record.sequence.startNodeId, record.sequence.nodes.map(candidate => [candidate.id, candidate.id === record.sequence.startNodeId ? "Start · " + dialogueMomentName(record.sequence, candidate) : dialogueMomentName(record.sequence, candidate)] as [string, string]), "Playback begins here. Start is a role, not a reserved node ID.", true) +
       selectField("Gameplay", "pauseMode", record.sequence.pauseMode, [["pause", "Pause while dialogue plays"], ["continue", "Continue during dialogue"]]) +
       inputField("Default text speed", "defaultCharactersPerSecond", record.sequence.defaultCharactersPerSecond, { type: "number", min: 1, max: 200, hint: "Characters per second." }) +
@@ -1490,7 +1499,7 @@ function renderArmyEditor(record: ArmyRecord, catalog: ArmyCatalog, roster: Unit
   ];
   return '<main class="workspace-main army-editor full-army-editor"><div class="workspace-heading"><div><h1>' + escapeHtml(record.name || record.id || "Untitled army") + '</h1><p class="help-copy">Edit the complete lineup and loadout here, or switch to Guided flow to build it in focused steps.</p></div><div class="heading-status">' + actionButton("open-guided-editor", "✦ Guided flow", "button button-mode-guided") + '</div></div>' +
     renderAdvancedSectionNav(advancedSections) +
-    '<section class="army-identity" id="army-identity"><label class="field"><span class="field-label">Army name</span><input data-bind="name" value="' + escapeHtml(record.name) + '" placeholder="Bridge guards"></label>' + inputField("Army ID (system managed)", "id", record.id, { readOnly: true, hint: "Generated automatically; referenced by quest nodes." }) + '</section>' +
+    '<section class="army-identity" id="army-identity"><label class="field"><span class="field-label">Army name</span><input data-bind="name" value="' + escapeHtml(record.name) + '" placeholder="Bridge guards"></label>' + inputField("Army ID (system managed)", "id", record.id, { readOnly: true, hint: "Generated automatically; referenced by quest nodes." }) + checkboxField("Hidden from player list", "hidden", record.hidden === true, "Published but omitted from army selection.") + '</section>' +
     '<section class="army-layout" id="army-placement">' + board + '<aside class="army-pickers">' + picker + unitSpellPanel + '</aside></section>' +
     '<div class="army-compact-panels">' + armyAbilities + '<section class="army-roster-section" id="army-lineup"><div class="section-heading"><div><h2>Lineup</h2><p class="help-copy">Select a row to preview it in the formation and edit its spells.</p></div></div>' + list + '</section></div>' +
     '<section class="army-data-note help-copy"><strong>Game loading pending</strong><p>Authored Armies are included in exports; the game does not load them yet.</p></section></main>' + cellFocusOverlay;
@@ -2030,6 +2039,7 @@ function renderMissionEditor(
     '<details class="mission-quest-library"><summary>Add existing quests from other sets</summary><div class="mission-quest-pool-list">' + libraryRows + '</div></details>' +
     '</details>';
   const identity = '<section class="mission-identity" id="mission-basics">' + inputField("Mission name", "name", mission.name, { placeholder: "The Willow Road" }) +
+    checkboxField("Hidden from player list", "hidden", mission.hidden === true, "Published but omitted from the mission picker.") +
     textAreaField("Short description", "description", mission.description, "Shown in the game mission picker once that screen is connected.", 2) +
     (mode === "full" ? inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true }) : '<details class="advanced-rule-disclosure"><summary>Advanced · stable ID</summary>' + inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true, hint: "Generated automatically; referenced by game saves." }) + '</details>') +
     '</section>';
@@ -2316,6 +2326,7 @@ function renderQuestEditor(
       '<div class="form-grid two">' +
       inputField("Quest ID (system managed)", "definition.id", quest.id, { readOnly: true, hint: "Generated automatically; cannot be changed." }) +
       inputField("Quest title", "definition.title", quest.title, { placeholder: "A clear, short title" }) +
+      checkboxField("Hidden from player list", "hidden", record.hidden === true, "Published but omitted from quest selection.") +
       textAreaField("Quest Log description", "definition.description", quest.description, "Shown while the player tracks the objective.", 3) +
       '</div></div><div class="form-block"><div class="section-heading"><div><h2>Where and when it appears</h2></div></div>' +
       '<div class="form-grid three">' +

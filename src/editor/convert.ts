@@ -76,6 +76,7 @@ export function draftToWorkspace(
   const dialogues: DialogueRecord[] = draft.dialogues.map(doc => {
     return {
       key: doc.sequenceId, sequenceIdAuto: false,
+      hidden: doc.hidden,
       sequence: {
         schemaVersion: 1,
         sequenceId: doc.sequenceId,
@@ -147,6 +148,7 @@ export function draftToWorkspace(
     };
     return {
       key: doc.id, idAuto: false, definition,
+      hidden: doc.hidden,
       extraDialogueLinks: {
         offer: (ext.dialogueLinks?.offer ?? []).map(item => item.id).filter(Boolean),
         active: (ext.dialogueLinks?.active ?? []).map(item => item.id).filter(Boolean),
@@ -198,6 +200,7 @@ export function draftToWorkspace(
   const armies: ArmyRecord[] = draft.armies.map(doc => {
     return {
       key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), previewFloor: 1,
+      hidden: doc.hidden,
       units: doc.units.map((unit, index) => ({
         id: `placement-${index}`, unitId: ref(unit.unitId),
         x: unit.x, y: unit.y, spellIds: unit.spellIds.map(item => item.id)
@@ -214,6 +217,7 @@ export function draftToWorkspace(
 
   const missions: MissionRecord[] = draft.missions.map(doc => ({
     key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), description: text(doc.description),
+    hidden: doc.hidden,
     boardPreviewUnitId: ref(doc.boardPreviewUnitId),
     questIds: doc.questIds.map(item => item.id),
     floors: doc.floors.map(floor => ({
@@ -289,6 +293,7 @@ export function draftToWorkspace(
       id: pool.id, name: text(pool.name), kinds: [...pool.kinds] as ShopPoolDefinition["kinds"],
       ...(pool.exactOffers ? { exactOffers: pool.exactOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price })) } : {})
     })),
+    setHidden: draft.set.hidden ?? false,
     selectedType: type, selectedKey: key, activeNodeId
   };
 }
@@ -315,6 +320,7 @@ export function workspaceToDraft(
       : {})
   }));
   (draft.set as { shopPools?: unknown }).shopPools = shopPools;
+  (draft.set as { hidden?: boolean }).hidden = workspace.setHidden === true;
   draft.dialogues = workspace.dialogues.map(record => {
     const sequence = record.sequence;
     const nodes = sequence.nodes.map(node => {
@@ -361,7 +367,8 @@ export function workspaceToDraft(
     });
     return {
       schemaVersion: 2, sequenceId: sequence.sequenceId, startNodeId: sequence.startNodeId,
-      pauseMode: sequence.pauseMode, defaultCharactersPerSecond: sequence.defaultCharactersPerSecond, nodes
+      pauseMode: sequence.pauseMode, defaultCharactersPerSecond: sequence.defaultCharactersPerSecond, nodes,
+      ...(record.hidden !== undefined ? { hidden: record.hidden } : {})
     } as ContentSetDocument["dialogues"][number] & Record<string, unknown> as ContentSetDocument["dialogues"][number];
   });
 
@@ -390,6 +397,7 @@ export function workspaceToDraft(
       rewardKind: definition.rewardKind,
       rewardAmount: definition.rewardAmount,
       ...(optional(definition.rewardContentId) ? { rewardContentId: optional(definition.rewardContentId) } : {}),
+      ...(record.hidden !== undefined ? { hidden: record.hidden } : {}),
       ...(speedToDoc(definition.speakerSpeed) ? { speakerSpeed: speedToDoc(definition.speakerSpeed) } : {}),
       ...(definition.speakerFace ? { speakerFace: definition.speakerFace } : {}),
       ...(definition.speakerIdleAnim ? { speakerIdleAnim: definition.speakerIdleAnim } : {}),
@@ -445,7 +453,8 @@ export function workspaceToDraft(
       CellBlessingPicks: (record.cellBlessingPicks ?? []).map(pick => ({
         RootId: refTo(pick.rootId, firstBlessing), Lane: String(pick.lane),
         Cells: pick.cells as object[], Locked: pick.locked, BaneCells: pick.baneCells as object[]
-      }))
+      })),
+      ...(record.hidden !== undefined ? { hidden: record.hidden } : {})
     } as ContentSetDocument["armies"][number];
   });
 
@@ -493,6 +502,7 @@ export function workspaceToDraft(
         })),
         routes: floor.routes.map(route => ({ ...route }))
       })),
+      ...(record.hidden !== undefined ? { hidden: record.hidden } : {}),
       events,
       settings: {
         startingLives: record.settings.startingLives, startingSardines: record.settings.startingSardines,

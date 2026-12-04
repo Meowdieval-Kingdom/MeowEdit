@@ -76,7 +76,8 @@
         "missionOrder": { "type": "array", "items": { "type": "string" } },
         "minAppVersion": { "type": "string" },
         "requiredCapabilities": { "type": "array", "items": { "type": "string" } },
-        "shopPools": { "type": "array", "items": { "$ref": "#/$defs/shopPool" } }
+        "shopPools": { "type": "array", "items": { "$ref": "#/$defs/shopPool" } },
+        "hidden": { "type": "boolean" }
       }
     },
     "shopPool": {
@@ -232,7 +233,8 @@
         "speakerFace": { "type": "string" },
         "speakerIdleAnim": { "type": "string" },
         "speakerAnimSpeed": { "type": "number", "exclusiveMinimum": 0 },
-        "meowEdit": { "$ref": "#/$defs/meowEditQuestExtension" }
+        "meowEdit": { "$ref": "#/$defs/meowEditQuestExtension" },
+        "hidden": { "type": "boolean" }
       }
     },
     "armyUnit": {
@@ -269,7 +271,8 @@
         "units": { "type": "array", "items": { "$ref": "#/$defs/armyUnit" } },
         "spellIds": { "type": "array", "items": { "$ref": "#/$defs/namedRef" } },
         "blessingIds": { "type": "array", "items": { "$ref": "#/$defs/namedRef" } },
-        "CellBlessingPicks": { "type": "array", "items": { "$ref": "#/$defs/cellBlessingPick" } }
+        "CellBlessingPicks": { "type": "array", "items": { "$ref": "#/$defs/cellBlessingPick" } },
+        "hidden": { "type": "boolean" }
       }
     },
     "missionSettings": {
@@ -412,7 +415,8 @@
         "questIds": { "type": "array", "items": { "$ref": "#/$defs/namedRef" } },
         "floors": { "type": "array", "items": { "$ref": "#/$defs/missionFloor" }, "minItems": 1 },
         "events": { "type": "array", "items": { "$ref": "#/$defs/missionEvent" } },
-        "settings": { "$ref": "#/$defs/missionSettings" }
+        "settings": { "$ref": "#/$defs/missionSettings" },
+        "hidden": { "type": "boolean" }
       }
     },
     "dialogueSpeaker": {
@@ -510,7 +514,8 @@
         "startNodeId": { "type": "string", "minLength": 1 },
         "pauseMode": { "type": "string" },
         "defaultCharactersPerSecond": { "type": "number" },
-        "nodes": { "type": "array", "items": { "$ref": "#/$defs/dialogueNode" }, "minItems": 1 }
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/dialogueNode" }, "minItems": 1 },
+        "hidden": { "type": "boolean" }
       }
     }
   }
