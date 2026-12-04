@@ -124,6 +124,10 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 2. Anything marked **[partial]** must have the missing control either in the guided flow or in Advanced with a clear label; if neither, it is **[missing]**.
 3. New features must keep the set layout: no second editor page, no duplicate Save/Publish, one entry at a time.
 4. Deprecated by the new layout (do **not** restore): static example import and the per-type "publish to game" button.
+
+## Node editor density
+
+The floor node inspector is a single-node editing context, not a dashboard. Shop stock, battle-shop overrides, and other structured node fields must use the wider inspector column and single-column form rows so dropdown labels and exact-offer fields do not truncate. Keep the map canvas dominant; the inspector should expand only as wide as the viewport allows and collapse below the canvas on narrow screens. Do not add a second inspector page or move node fields into a modal.
 5. The interactive surfaces implemented natively (highest impact): dialogue moment map, game-faithful preview, army catalog/grid/cell-target focus, mission snap map with plug drag, and related-record return contexts.
 
 ## 9. Workflow-to-test map
