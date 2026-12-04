@@ -699,6 +699,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
     const idleAllowed = dialogueCapabilities?.idleAnimations ?? [];
     const speedAllowed = dialogueCapabilities?.speedPresets ?? [];
     const voiceAllowed = new Set(dialogueCapabilities?.voiceEvents ?? capabilities.voiceEvents ?? []);
+    const vfxAllowed = new Set(dialogueCapabilities?.vfx ?? []);
     const hasDialogueVocabulary = faceAllowed.length > 0 && oneShotAllowed.length > 0 && idleAllowed.length > 0
       && speedAllowed.length > 0 && voiceAllowed.size > 0;
     const faceInsensitive = (value: string, allowed: readonly string[]) =>
@@ -736,6 +737,11 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         invalidValue(issues, path, label + ' "' + value + '" is not an authored CatSpeech event.',
           "Choose one of: " + [...voiceAllowed].join(", ") + ".", "dialogues", dialogueIndex);
     };
+    const checkVfx = (value: string | undefined, path: string, label: string) => {
+      if (!vfxAllowed.size || value == null || value === "") return;
+      if (!vfxAllowed.has(value))
+        invalidValue(issues, path, label + ' "' + value + '" is not an authored portrait VFX.', "Choose one of: " + [...vfxAllowed].join(", ") + ".", "dialogues", dialogueIndex);
+    };
     const checkTags = (text: string, path: string) => {
       if (!hasDialogueVocabulary || !text.includes("[")) return;
       for (let index = 0; index < text.length; index++) {
@@ -762,7 +768,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           if (value.trim() === "" || !Number.isFinite(numeric) || numeric <= 0)
             invalidValue(issues, tagPath, "Inline [animspeed=...] value \"" + value + "\" is invalid.",
               "Use a positive number.", "dialogues", dialogueIndex);
-        }
+        } else if (key === "vfx") checkVfx(value, tagPath, "Inline [vfx=...]");
         index = close;
       }
     };
@@ -793,6 +799,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         checkSpeed(speaker.defaultSpeed, speakerPath + ".defaultSpeed", "Speaker defaultSpeed");
         checkPositiveOrZero(speaker.defaultAnimSpeed, speakerPath + ".defaultAnimSpeed", "Speaker defaultAnimSpeed");
         checkVoice(speaker.defaultVoiceEvent, speakerPath + ".defaultVoiceEvent", "Speaker defaultVoiceEvent");
+        checkVfx(speaker.defaultVfx, speakerPath + ".defaultVfx", "Speaker defaultVfx");
         checkPositiveOrZero(speaker.defaultVoicePitch, speakerPath + ".defaultVoicePitch", "Speaker defaultVoicePitch");
       });
       node.segments.forEach((segment, segmentIndex) => {
@@ -803,6 +810,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         checkSpeed(segment.speed, segmentPath + ".speed", "Segment speed");
         checkPositiveOrZero(segment.animSpeed, segmentPath + ".animSpeed", "Segment animSpeed");
         checkVoice(segment.voiceEvent, segmentPath + ".voiceEvent", "Segment voiceEvent");
+        checkVfx(segment.vfx, segmentPath + ".vfx", "Segment vfx");
         checkPositiveOrZero(segment.voicePitch, segmentPath + ".voicePitch", "Segment voicePitch");
         checkTags(segment.text.default, segmentPath + ".text");
       });

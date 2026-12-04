@@ -100,6 +100,8 @@ export function draftToWorkspace(
               ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
               ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
               ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
+          ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
+              ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
               ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
             })),
             segments: node.segments.map(segment => ({
@@ -110,6 +112,8 @@ export function draftToWorkspace(
               ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
               ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
               ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
+          ...(segment.vfx ? { vfx: segment.vfx } : {}),
+              ...(segment.vfx ? { vfx: segment.vfx } : {}),
               ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
             })),
             actions: implicit ? [] : node.actions.map(action => {
@@ -350,6 +354,7 @@ export function workspaceToDraft(
           ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
           ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
           ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
+          ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
           ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
         })),
         segments: node.segments.map(segment => ({
@@ -360,6 +365,7 @@ export function workspaceToDraft(
           ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
           ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
           ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
+          ...(segment.vfx ? { vfx: segment.vfx } : {}),
           ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
         })),
         actions

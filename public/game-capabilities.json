@@ -110,6 +110,9 @@
       "event:/Sfx/CatSpeech 9",
       "event:/Sfx/CatSpeech 10",
       "event:/Sfx/CatSpeech 6 Single"
+    ],
+    "vfx": [
+      "ElderAura_Cast"
     ]
   },
   "parameters": {

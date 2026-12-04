@@ -434,7 +434,8 @@
         "defaultIdleAnim": { "type": "string" },
         "defaultAnimSpeed": { "type": "number", "exclusiveMinimum": 0 },
         "defaultVoiceEvent": { "type": "string" },
-        "defaultVoicePitch": { "type": "number" }
+        "defaultVoicePitch": { "type": "number" },
+        "defaultVfx": { "type": "string" }
       }
     },
     "dialogueSpeedSetting": {
@@ -459,7 +460,8 @@
         "idleAnim": { "type": "string" },
         "animSpeed": { "type": "number", "exclusiveMinimum": 0 },
         "voiceEvent": { "type": "string" },
-        "voicePitch": { "type": "number" }
+        "voicePitch": { "type": "number" },
+        "vfx": { "type": "string" }
       }
     },
     "dialogueDecision": {

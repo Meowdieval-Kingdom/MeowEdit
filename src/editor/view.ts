@@ -29,6 +29,7 @@ import type { ValidationIssue } from "./validation";
 import { validateMission, validateDialogue, validateQuest } from "./validation";
 import { FACE_MOODS, IDLE_ANIMATIONS, ONE_SHOT_ANIMATIONS, SPEED_PRESETS, parseDialogueTags } from "./performance";
 import { VOICE_EVENTS, CONDITIONS, ENUMS, findCondition } from "../content/registries";
+import dialogueVfxCatalog from "./dialogue-vfx-catalog.json";
 
 export type EditorMode = "guided" | "full";
 export type ArmyAbilityFilters = Record<"spells" | "blessings" | "curses", "all" | "field">;
@@ -224,7 +225,7 @@ function renderDocList(workspace: Workspace, type: "dialogue" | "quest"): string
 
 
 const CONTEXT_ICONS: Record<string, string> = {
-  set: "◆", missions: "▣", quests: "?", dialogues: "◍", armies: "⚔"
+  set: "◆", missions: "🪶", quests: "!", dialogues: "💬", armies: "⚔"
 };
 
 const foldedContextGroups = new Set<string>();
@@ -461,7 +462,7 @@ function voiceControls(prefix: string, value: { voiceEvent?: string; defaultVoic
 
 function performanceControls(
   prefix: string,
-  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number; voiceEvent?: string; voicePitch?: number },
+  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number; voiceEvent?: string; voicePitch?: number; vfx?: string },
   options: { speed?: boolean; face?: boolean; anim?: boolean; idle?: boolean }
 ): string {
   return (options.speed ? speedControls(prefix + ".speed", value.speed) : "") +
@@ -473,7 +474,9 @@ function performanceControls(
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
     inputField("Animation speed ×", prefix + ".animSpeed", value.animSpeed ?? "",
       { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
-    voiceControls(prefix, value);
+    voiceControls(prefix, value) +
+    selectField("Portrait VFX", prefix + ".vfx", value.vfx ?? "",
+      [["", "None"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true);
 }
 
 function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): string {
@@ -484,7 +487,9 @@ function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): str
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
     inputField("Animation speed ×", prefix + ".defaultAnimSpeed", speaker.defaultAnimSpeed ?? "",
       { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
-    voiceControls(prefix, speaker, true);
+    voiceControls(prefix, speaker, true) +
+    selectField("Portrait VFX", prefix + ".defaultVfx", speaker.defaultVfx ?? "",
+      [["", "Inherit"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true);
 }
 
 function renderSegment(
@@ -2537,7 +2542,7 @@ export function renderApp(
     ? '<div class="editor-tabs">' + editorTabs.map(tab =>
       '<button type="button" class="editor-tab' + (tab.key === activeTabKey ? " is-active" : "") +
       '" data-action="editor-switch-tab" data-section="' + escapeHtml(tab.section) + '" data-key="' + escapeHtml(tab.key) + '">' +
-      escapeHtml(tab.label) + '</button>' +
+      '<span class="context-icon">' + (CONTEXT_ICONS[tab.section] ?? "◆") + '</span>' + escapeHtml(tab.label) + '</button>' +
       '<button type="button" class="editor-tab-close" data-action="editor-close-tab" data-key="' + escapeHtml(tab.key) +
       '" aria-label="Close ' + escapeHtml(tab.label) + '">×</button>').join("") + '</div>'
     : "";

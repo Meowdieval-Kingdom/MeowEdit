@@ -67,7 +67,8 @@
         "oneShotAnimations": { "$ref": "#/$defs/kindList" },
         "idleAnimations": { "$ref": "#/$defs/kindList" },
         "speedPresets": { "$ref": "#/$defs/kindList" },
-        "voiceEvents": { "$ref": "#/$defs/kindList" }
+        "voiceEvents": { "$ref": "#/$defs/kindList" },
+        "vfx": { "$ref": "#/$defs/kindList" }
       },
       "additionalProperties": false
     },

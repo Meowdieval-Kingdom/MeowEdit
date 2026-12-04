@@ -291,6 +291,8 @@ export interface DialogueSpeaker {
   defaultVoiceEvent?: string;
   /** Absolute FMOD pitch multiplier; omitted/0 inherits. */
   defaultVoicePitch?: number;
+  /** Optional portrait VFX id played for this narrator. */
+  defaultVfx?: string;
 }
 
 export interface DialogueSegment {
@@ -306,6 +308,8 @@ export interface DialogueSegment {
   voiceEvent?: string;
   /** Absolute FMOD pitch multiplier for this line; omitted/0 inherits. */
   voicePitch?: number;
+  /** Optional portrait VFX id played when this line starts. */
+  vfx?: string;
 }
 
 export interface DialogueAction {
@@ -364,6 +368,7 @@ export interface GameCapabilities {
     idleAnimations: string[];
     speedPresets: string[];
     voiceEvents: string[];
+    vfx: string[];
   };
   parameters: Record<string, ParameterDescriptor>;
   enums: {

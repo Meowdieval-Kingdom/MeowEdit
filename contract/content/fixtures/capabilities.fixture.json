@@ -12,7 +12,8 @@
     "oneShotAnimations": ["Attack", "Ability", "Win"],
     "idleAnimations": ["Idle", "IdleVariant1", "IdleVariant2", "Walk", "AttackLoop"],
     "speedPresets": ["default", "fast", "slow"],
-    "voiceEvents": ["event:/Sfx/CatSpeech 6 Single", "event:/Sfx/CatSpeech 8"]
+    "voiceEvents": ["event:/Sfx/CatSpeech 6 Single", "event:/Sfx/CatSpeech 8"],
+    "vfx": ["ElderAura_Cast"]
   },
   "parameters": {
     "choice-outcome.outcomeId": { "type": "string", "required": true },
