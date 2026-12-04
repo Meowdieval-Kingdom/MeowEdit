@@ -1,6 +1,11 @@
 {
   "schemaVersion": "1",
   "vfx": [
-    "ElderAura_Cast"
+    "ElderAura_Cast",
+    "PS_DustPuff_Small",
+    "Hit/Claw Hit_Cut",
+    "Bard_Wave_Draft",
+    "MilkPartyOnPerson",
+    "Aura_lvl_0_Presist_Template"
   ]
 }
