@@ -1506,11 +1506,27 @@ function missionShopItemOptions(catalog: ArmyCatalog, kind: MissionShopOfferKind
   return catalog.units.flatMap(unit => unit.levels.map(level => [level.id, unit.name + " · " + level.name] as [string, string]));
 }
 
-function missionShopPoolChips(kinds: MissionShopOfferKind[], scope: "mission" | "floor"): string {
+function missionShopPoolChips(kinds: MissionShopOfferKind[], scope: "mission" | "floor" | "battle" | "pool", poolIndex?: number): string {
+  const action = scope === "battle" ? "mission-toggle-battle-shop-pool" : scope === "pool" ? "mission-toggle-defined-shop-pool" : "mission-toggle-shop-pool";
+  const indexAttr = scope === "pool" && poolIndex !== undefined ? ' data-index="' + poolIndex + '"' : "";
   return '<div class="mission-shop-pools" role="group" aria-label="Available shop pools">' + MISSION_SHOP_KIND_LABELS.map(([kind, label]) => {
     const active = kinds.includes(kind);
-    return '<button type="button" class="mission-shop-pool-chip' + (active ? " is-active" : "") + '" data-action="mission-toggle-shop-pool" data-scope="' + scope + '" data-kind="' + kind + '" aria-pressed="' + String(active) + '"><span>' + (active ? "✓" : "+") + '</span>' + label + '</button>';
+    return '<button type="button" class="mission-shop-pool-chip' + (active ? " is-active" : "") + '" data-action="' + action + '" data-scope="' + scope + '" data-kind="' + kind + '"' + indexAttr + ' aria-pressed="' + String(active) + '"><span>' + (active ? "✓" : "+") + '</span>' + label + '</button>';
   }).join("") + '</div>';
+}
+
+function shopPoolEditor(workspace: Workspace): string {
+  const pools = workspace.shopPools ?? [];
+  return '<section class="mission-shop-pool-definitions"><div class="mission-section-heading"><h3>Reusable shop pools</h3>' +
+    actionButton("mission-add-shop-pool", "＋ Add pool", "button button-small button-outline") + '</div>' +
+    (pools.length ? pools.map((pool, poolIndex) => {
+      const base = "shopPools." + poolIndex;
+      return '<details class="mission-shop-pool-definition"><summary>' + escapeHtml(pool.name || pool.id || "Pool " + (poolIndex + 1)) + '</summary><div class="form-grid two">' +
+        inputField("Pool ID", base + ".id", pool.id, { placeholder: "boss-spells" }) +
+        inputField("Name", base + ".name", pool.name, { placeholder: "Boss spells" }) +
+        '</div>' + missionShopPoolChips(pool.kinds, "pool", poolIndex) +
+        '<div class="related-editor-actions">' + actionButton("mission-remove-shop-pool", "Delete pool", "text-button route-disconnect", ' data-index="' + poolIndex + '"') + '</div></details>';
+    }).join("") : '<p class="help-copy">No reusable pools yet. Add one to share exact or generated stock between shops.</p>') + '</section>';
 }
 
 function renderMissionFloorReview(floor: MissionFloor, workspace: Workspace, mission: MissionRecord): string {
@@ -1813,7 +1829,7 @@ function renderMissionEditor(
     '<div class="mission-shop-floor-pool-mode"><span>Offer pools</span>' + actionButton("mission-toggle-floor-shop-mode", floor.shopPoolMode === "custom" ? "Use mission pools" : "Choose floor pools", "button button-small button-outline") + '</div>' +
     (floor.shopPoolMode === "custom" ? missionShopPoolChips(floor.shopPoolKinds, "floor") : '<p class="mission-shop-inherited">Uses: ' + escapeHtml((mission.settings.shopPoolKinds.length ? mission.settings.shopPoolKinds.map(kind => MISSION_SHOP_KIND_LABELS.find(([value]) => value === kind)?.[1] ?? kind).join(", ") : "no offer pools")) + '</p>') +
     '</div></section>' : '<div class="mission-empty-state">Add a floor to configure shop unlocks.</div>';
-  const missionShopAdvanced = '<details id="mission-shops" class="mission-shop-advanced"><summary>Shop pools and floor unlocks</summary><div class="mission-shop-advanced-content">' + missionShopSettings + floorShopSettings + '</div></details>';
+  const missionShopAdvanced = '<details id="mission-shops" class="mission-shop-advanced"><summary>Shop pools and floor unlocks</summary><div class="mission-shop-advanced-content">' + shopPoolEditor(workspace) + missionShopSettings + floorShopSettings + '</div></details>';
 
   let board = "";
   let randomControls = "";
@@ -1941,6 +1957,23 @@ function renderMissionEditor(
             return '<div class="mission-shop-offer-row"><div class="mission-shop-offer-fields">' +
               selectField("Pool", path(offerPath + ".kind"), offer.kind, MISSION_SHOP_KIND_LABELS, "", true) +
               selectField("Item", path(offerPath + ".contentId"), offer.contentId, [["", "Choose item"], ...itemOptions], "", true) +
+              inputField("Price · Sardines", path(offerPath + ".price"), offer.price, { type: "number", min: 0, max: 9999 }) +
+              '</div>' + actionButton("mission-remove-shop-offer", "×", "icon-button mission-remove-shop-offer", ' data-index="' + offerIndex + '" aria-label="Remove shop offer ' + (offerIndex + 1) + '" title="Remove offer"') + '</div>';
+          }).join("") + '</div>' +
+          actionButton("mission-add-shop-offer", "＋ Add offer", "button button-small button-outline", ' data-node-id="' + escapeHtml(selectedNode.id) + '"' + (selectedNode.shopOffers.length >= 3 ? " disabled" : "")) : "") +
+        '</div></details>' : "") +
+      (selectedNode.kind === "Shop" ? selectField("Set shop pool", path("shopPoolId"), selectedNode.shopPoolId ?? "", [["", "No set pool"], ...(workspace.shopPools ?? []).map(pool => [pool.id, pool.name] as [string, string])], "Optional reusable pool defined for this set.") : "") +
+      (selectedNode.kind === "Battle" ? '<details class="mission-battle-shop-settings"' + (mode === "guided" ? " open" : "") + '><summary>Battle shop · ' + (selectedNode.battleShopEnabled === undefined ? "inherits mission" : selectedNode.battleShopEnabled ? "enabled" : "disabled") + '</summary><div class="mission-shop-node-content">' +
+        selectField("Battle shop", path("battleShopEnabled"), selectedNode.battleShopEnabled === undefined ? "inherit" : selectedNode.battleShopEnabled ? "enabled" : "disabled", [["inherit", "Inherit mission setting"], ["enabled", "Enabled for this battle"], ["disabled", "Disabled for this battle"]], "", true) +
+        selectField("Contents", path("shopPoolMode"), selectedNode.shopPoolMode ?? "inherit", [["inherit", "Inherit mission/floor pools"], ["mission", "Use mission pools"], ["custom", "Use node pools below"], ["exact", "Set exact items and prices"]], "", true) +
+        selectField("Set shop pool", path("shopPoolId"), selectedNode.shopPoolId ?? "", [["", "No set pool"], ...(workspace.shopPools ?? []).map(pool => [pool.id, pool.name] as [string, string])], "Optional reusable pool for this battle shop.") +
+        (selectedNode.shopPoolMode === "custom" ? '<p class="mission-shop-note">Choose the offer categories this battle shop may roll.</p>' + missionShopPoolChips(selectedNode.shopPoolKinds ?? [], "battle") : "") +
+        (selectedNode.shopPoolMode === "exact" ? '<p class="mission-shop-note">Exact stock replaces generated offers. One to three offers are valid.</p>' +
+          '<div class="mission-shop-offer-list">' + selectedNode.shopOffers.map((offer, offerIndex) => {
+            const offerPath = "shopOffers." + offerIndex;
+            return '<div class="mission-shop-offer-row"><div class="mission-shop-offer-fields">' +
+              selectField("Pool", path(offerPath + ".kind"), offer.kind, MISSION_SHOP_KIND_LABELS, "", true) +
+              selectField("Item", path(offerPath + ".contentId"), offer.contentId, [["", "Choose item"], ...missionShopItemOptions(catalog, offer.kind)], "", true) +
               inputField("Price · Sardines", path(offerPath + ".price"), offer.price, { type: "number", min: 0, max: 9999 }) +
               '</div>' + actionButton("mission-remove-shop-offer", "×", "icon-button mission-remove-shop-offer", ' data-index="' + offerIndex + '" aria-label="Remove shop offer ' + (offerIndex + 1) + '" title="Remove offer"') + '</div>';
           }).join("") + '</div>' +

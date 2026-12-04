@@ -14,6 +14,7 @@ import {
   type DialogueNode,
   type DialogueRecord,
   type QuestRecord,
+  type ShopPoolDefinition,
   type Workspace
 } from "./model";
 
@@ -226,7 +227,12 @@ export function draftToWorkspace(
         enemyFactionId: ref(node.enemyFactionId), rewardKind: node.rewardKind as MissionRecord["floors"][number]["nodes"][number]["rewardKind"],
         rewardAmount: node.rewardAmount, rewardContentId: ref(node.rewardContentId),
         shopOfferMode: node.shopOfferMode === "exact" ? "exact" : "generated",
-        shopOffers: node.shopOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price }))
+        shopOffers: node.shopOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price })),
+        ...(node.shopPoolId ? { shopPoolId: ref(node.shopPoolId) } : {}),
+        ...(node.battleShopEnabled !== undefined ? { battleShopEnabled: node.battleShopEnabled } : {}),
+        ...(node.shopPoolMode ? { shopPoolMode: node.shopPoolMode as "inherit" | "mission" | "custom" | "exact" } : {}),
+        ...(node.shopPoolKinds ? { shopPoolKinds: [...node.shopPoolKinds] as MissionRecord["floors"][number]["nodes"][number]["shopPoolKinds"] } : {}),
+        ...(node.shopLevel !== undefined ? { shopLevel: node.shopLevel } : {})
       })),
       routes: floor.routes.map(route => ({ id: route.id, fromNodeId: route.fromNodeId, toNodeId: route.toNodeId, oneWay: route.oneWay }))
     })),
@@ -279,6 +285,10 @@ export function draftToWorkspace(
     ? dialogues.find(item => item.key === key)?.sequence.startNodeId ?? null : null;
   return {
     schemaVersion: 1, dialogues, quests, armies, missions,
+    shopPools: (draft.set.shopPools ?? []).map(pool => ({
+      id: pool.id, name: text(pool.name), kinds: [...pool.kinds] as ShopPoolDefinition["kinds"],
+      ...(pool.exactOffers ? { exactOffers: pool.exactOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price })) } : {})
+    })),
     selectedType: type, selectedKey: key, activeNodeId
   };
 }
@@ -295,6 +305,16 @@ export function workspaceToDraft(
   // Empty optional refs use the game's "none" sentinel instead of inventing an id.
   const refTo = (id: string, _fallback: string) => namedRef(id || "none");
   const optional = (id: string) => id ? namedRef(id) : undefined;
+  const shopPools = (workspace.shopPools ?? []).map(pool => ({
+    schemaVersion: 2 as const,
+    id: pool.id,
+    name: localized(pool.name),
+    kinds: [...pool.kinds],
+    ...(pool.exactOffers && pool.exactOffers.length
+      ? { exactOffers: pool.exactOffers.map(offer => ({ kind: offer.kind, contentId: refTo(offer.contentId, "none"), price: offer.price })) }
+      : {})
+  }));
+  (draft.set as { shopPools?: unknown }).shopPools = shopPools;
   draft.dialogues = workspace.dialogues.map(record => {
     const sequence = record.sequence;
     const nodes = sequence.nodes.map(node => {
@@ -464,7 +484,12 @@ export function workspaceToDraft(
           shopOfferMode: node.shopOfferMode,
           shopOffers: node.shopOffers.map(offer => ({
             kind: offer.kind, contentId: refTo(offer.contentId, "none"), price: offer.price
-          }))
+          })),
+          ...(node.shopPoolId ? { shopPoolId: refTo(node.shopPoolId, "none") } : {}),
+          ...(node.battleShopEnabled !== undefined ? { battleShopEnabled: node.battleShopEnabled } : {}),
+          ...(node.shopPoolMode ? { shopPoolMode: node.shopPoolMode } : {}),
+          ...(node.shopPoolKinds ? { shopPoolKinds: [...node.shopPoolKinds] } : {}),
+          ...(node.shopLevel !== undefined ? { shopLevel: node.shopLevel } : {})
         })),
         routes: floor.routes.map(route => ({ ...route }))
       })),

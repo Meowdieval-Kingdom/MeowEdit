@@ -75,7 +75,19 @@
         "kind": { "enum": ["missions", "data"] },
         "missionOrder": { "type": "array", "items": { "type": "string" } },
         "minAppVersion": { "type": "string" },
-        "requiredCapabilities": { "type": "array", "items": { "type": "string" } }
+        "requiredCapabilities": { "type": "array", "items": { "type": "string" } },
+        "shopPools": { "type": "array", "items": { "$ref": "#/$defs/shopPool" } }
+      }
+    },
+    "shopPool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kinds"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "$ref": "#/$defs/localizedText" },
+        "kinds": { "type": "array", "items": { "enum": ["Unit", "Blessing", "Research", "SpellUnlock"] } },
+        "exactOffers": { "type": "array", "items": { "$ref": "#/$defs/shopOffer" } }
       }
     },
     "completionEffect": {
@@ -315,7 +327,12 @@
         "rewardAmount": { "type": "integer" },
         "rewardContentId": { "$ref": "#/$defs/namedRef" },
         "shopOfferMode": { "type": "string" },
-        "shopOffers": { "type": "array", "items": { "$ref": "#/$defs/shopOffer" } }
+        "shopOffers": { "type": "array", "items": { "$ref": "#/$defs/shopOffer" } },
+        "shopPoolId": { "$ref": "#/$defs/namedRef" },
+        "battleShopEnabled": { "type": "boolean" },
+        "shopPoolMode": { "enum": ["inherit", "mission", "custom", "exact"] },
+        "shopPoolKinds": { "type": "array", "items": { "enum": ["Unit", "Blessing", "Research", "SpellUnlock"] } },
+        "shopLevel": { "type": "integer", "minimum": 1, "maximum": 4 }
       }
     },
     "missionRoute": {

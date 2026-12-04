@@ -8,6 +8,7 @@ export function createSeedWorkspace(): Workspace {
     quests: [],
     armies: [],
     missions: [],
+    shopPools: [],
     selectedType: null,
     selectedKey: null,
     activeNodeId: null

@@ -278,6 +278,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
   const routeIds = new Set<string>();
   set.missions.forEach(mission => mission.floors.forEach(floor =>
     floor.routes.forEach(route => routeIds.add(route.id))));
+  const shopPoolIds = new Set((set.set.shopPools ?? []).map(pool => pool.id));
 
   set.quests.forEach((quest, questIndex) => {
     const questPath = "quests[" + questIndex + "]";
@@ -434,6 +435,17 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         pushEnum(issues, node.rewardKind, capabilities.enums.rewardKind, floorPath + ".nodes[" + nodeIndex + "].rewardKind", "Reward kind");
         node.shopOffers.forEach((offer, offerIndex) => pushEnum(issues, offer.kind,
           capabilities.enums.shopOfferKind, floorPath + ".nodes[" + nodeIndex + "].shopOffers[" + offerIndex + "].kind", "Offer kind"));
+        const nodePath = floorPath + ".nodes[" + nodeIndex + "]";
+        if (node.shopPoolId && !shopPoolIds.has(node.shopPoolId.id))
+          missingReference(issues, nodePath + ".shopPoolId", 'Node "' + node.id + '" references unknown shop pool "' + node.shopPoolId.id + '".',
+            "Choose a shop pool defined for this set.", "missions", missionIndex);
+        if (node.shopPoolMode)
+          pushEnum(issues, node.shopPoolMode, ["inherit", "mission", "custom", "exact"], nodePath + ".shopPoolMode", "Shop pool mode");
+        if (node.shopPoolKinds)
+          pushEnumList(issues, node.shopPoolKinds, capabilities.enums.shopPoolKind, nodePath + ".shopPoolKinds", "Shop pool");
+        if (node.shopLevel !== undefined && (!Number.isInteger(node.shopLevel) || node.shopLevel < 1 || node.shopLevel > 4))
+          invalidValue(issues, nodePath + ".shopLevel", 'Node "' + node.id + '" uses shop tier ' + node.shopLevel + '.',
+            "Shop tier must be 1, 2, 3, or 4.", "missions", missionIndex);
       });
       if (floor.nodes.length > capabilities.limits.maxAuthoredNodesPerFloor)
         issues.push({

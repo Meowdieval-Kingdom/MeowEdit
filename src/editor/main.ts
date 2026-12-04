@@ -638,13 +638,26 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   const previousRosterName = roster.units.find(unit => unit.id === previousSpeakerUnitId)?.displayName;
   const shouldFollowRosterName = !previousSpeakerDisplayName || previousSpeakerDisplayName === previousRosterName;
   setValue(documentValue, path, value);
+  const missionDocument = currentMission();
+  const battleShopPath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.battleShopEnabled$/);
+  if (battleShopPath && missionDocument) {
+    const node = missionDocument.floors[Number(battleShopPath[1])]?.nodes[Number(battleShopPath[2])];
+    if (node) {
+      if (value === "inherit") delete node.battleShopEnabled;
+      else node.battleShopEnabled = value === "enabled";
+    }
+  }
+  const battlePoolModePath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.shopPoolMode$/);
+  if (battlePoolModePath && missionDocument) {
+    const node = missionDocument.floors[Number(battlePoolModePath[1])]?.nodes[Number(battlePoolModePath[2])];
+    if (node && value === "exact") node.shopOfferMode = "exact";
+  }
   const textSpeedPath = path.match(/^nodes\.(\d+)\.textSpeed$/);
   if (dialogue && textSpeedPath) {
     const node = dialogue.sequence.nodes[Number(textSpeedPath[1])];
     if (node) delete node.originalTextSpeed;
   }
   const shopOfferKindPath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.shopOffers\.(\d+)\.kind$/);
-  const missionDocument = currentMission();
   const eventTriggerPath = path.match(/^events\.(\d+)\.trigger$/);
   const eventFloorPath = path.match(/^events\.(\d+)\.floorNumber$/);
   const eventTargetIndex = eventTriggerPath ? Number(eventTriggerPath[1]) : eventFloorPath ? Number(eventFloorPath[1]) : -1;
@@ -2170,10 +2183,37 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
       }
       saveWorkspace(); render(); return true;
     }
+    case "mission-toggle-battle-shop-pool": {
+      const node = currentMissionFloor()?.nodes.find(item => item.id === selectedMissionNodeId);
+      const kind = button.dataset.kind as MissionRecord["settings"]["shopPoolKinds"][number];
+      if (!node || node.kind !== "Battle" || !["Unit", "Blessing", "Research", "SpellUnlock"].includes(kind)) return true;
+      const pools = node.shopPoolKinds ?? [];
+      node.shopPoolKinds = pools.includes(kind) ? pools.filter(item => item !== kind) : [...pools, kind];
+      node.shopPoolMode = "custom";
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-shop-pool": {
+      workspace.shopPools = [...(workspace.shopPools ?? []), { id: "", name: "New pool", kinds: [] }];
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-remove-shop-pool": {
+      const index = Number(button.dataset.index);
+      if (!Number.isInteger(index) || index < 0) return true;
+      workspace.shopPools = (workspace.shopPools ?? []).filter((_, poolIndex) => poolIndex !== index);
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-toggle-defined-shop-pool": {
+      const index = Number(button.dataset.index);
+      const pool = workspace.shopPools?.[index];
+      const kind = button.dataset.kind as MissionRecord["settings"]["shopPoolKinds"][number];
+      if (!pool || !["Unit", "Blessing", "Research", "SpellUnlock"].includes(kind)) return true;
+      pool.kinds = pool.kinds.includes(kind) ? pool.kinds.filter(item => item !== kind) : [...pool.kinds, kind];
+      saveWorkspace(); render(); return true;
+    }
     case "mission-add-shop-offer": {
       const nodeId = button.dataset.nodeId ?? selectedMissionNodeId;
       const node = currentMissionFloor()?.nodes.find(item => item.id === nodeId);
-      if (!node || node.kind !== "Shop" || node.shopOffers.length >= 3) return true;
+      if (!node || (node.kind !== "Shop" && node.kind !== "Battle") || node.shopOffers.length >= 3) return true;
       node.shopOffers.push({ kind: "Unit", contentId: "", price: 0 });
       node.shopOfferMode = "exact";
       saveWorkspace(); render(); return true;
@@ -2181,7 +2221,7 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
     case "mission-remove-shop-offer": {
       const node = currentMissionFloor()?.nodes.find(item => item.id === selectedMissionNodeId);
       const index = Number(button.dataset.index);
-      if (!node || node.kind !== "Shop" || !Number.isInteger(index) || index < 0 || index >= node.shopOffers.length) return true;
+      if (!node || (node.kind !== "Shop" && node.kind !== "Battle") || !Number.isInteger(index) || index < 0 || index >= node.shopOffers.length) return true;
       node.shopOffers.splice(index, 1);
       saveWorkspace(); render(); return true;
     }

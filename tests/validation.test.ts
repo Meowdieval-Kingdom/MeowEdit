@@ -153,6 +153,11 @@ describe("content validation", () => {
     let messages = validateMission(mission, workspaceFixture(), catalog).map(issue => issue.message);
     expect(messages.some(message => message.includes("exact shop") || message.includes("shop prices"))).toBe(false);
 
+    shop.shopOffers.pop();
+    messages = validateMission(mission, workspaceFixture(), catalog).map(issue => issue.message);
+    expect(messages.some(message => message.includes("exact shop “Market”"))).toBe(false);
+    shop.shopOffers.push({ kind: "SpellUnlock", contentId: "fireball", price: 7 });
+
     shop.shopOffers[2].contentId = "missing-spell";
     shop.shopOffers[1].price = -1;
     shop.shopOffers.push({ kind: "Unit", contentId: "Peasants/Fighter/2", price: 0 });

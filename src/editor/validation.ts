@@ -412,6 +412,7 @@ function validateMissionFloor(
   catalog: ArmyCatalog
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
+  const shopPoolIds = new Set((workspace.shopPools ?? []).map(pool => pool.id));
   const prefix = "Floor " + floor.number + ": ";
   if (!Number.isInteger(floor.number) || floor.number < 1) issues.push({ level: "error", message: prefix + "floor number must be a whole number of at least one." });
   if (!Number.isInteger(floor.shopLevel) || floor.shopLevel < 1 || floor.shopLevel > 4) issues.push({ level: "error", message: prefix + "shop tier must be a whole number from 1 to 4." });
@@ -509,6 +510,14 @@ function validateMissionFloor(
         issues.push({ level: "error", message: prefix + "node “" + node.label + "” needs a reward content ID." });
       }
     }
+    if (node.shopPoolId && !shopPoolIds.has(node.shopPoolId))
+      issues.push({ level: "error", message: prefix + "node “" + node.label + "” references unknown shop pool “" + node.shopPoolId + "”." });
+    if (node.shopPoolMode && !["inherit", "mission", "custom", "exact"].includes(node.shopPoolMode))
+      issues.push({ level: "error", message: prefix + "node “" + node.label + "” has an unsupported shop pool mode." });
+    if (node.shopPoolKinds && (!uniqueValues(node.shopPoolKinds) || node.shopPoolKinds.some(kind => !MISSION_SHOP_KINDS.includes(kind))))
+      issues.push({ level: "error", message: prefix + "node “" + node.label + "” has an unsupported shop pool." });
+    if (node.shopLevel !== undefined && (!Number.isInteger(node.shopLevel) || node.shopLevel < 1 || node.shopLevel > 4))
+      issues.push({ level: "error", message: prefix + "node “" + node.label + "” shop tier must be from 1 to 4." });
     if (node.kind === "Shop") {
       if (node.shopOfferMode !== "generated" && node.shopOfferMode !== "exact") {
         issues.push({ level: "error", message: prefix + "choose generated stock or exact offers for shop “" + node.label + "”." });

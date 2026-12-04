@@ -25,6 +25,7 @@ export interface SetDocument {
   missionOrder: string[];
   minAppVersion?: string;
   requiredCapabilities?: string[];
+  shopPools?: ShopPoolDefinition[];
 }
 
 export interface CompletionEffect {
@@ -179,6 +180,13 @@ export interface ShopOffer {
   price: number;
 }
 
+export interface ShopPoolDefinition {
+  id: string;
+  name: LocalizedText;
+  kinds: string[];
+  exactOffers?: ShopOffer[];
+}
+
 export interface MissionNode {
   id: string;
   label: LocalizedText;
@@ -193,6 +201,11 @@ export interface MissionNode {
   rewardContentId: NamedRef;
   shopOfferMode: string;
   shopOffers: ShopOffer[];
+  shopPoolId?: NamedRef;
+  battleShopEnabled?: boolean;
+  shopPoolMode?: string;
+  shopPoolKinds?: string[];
+  shopLevel?: number;
 }
 
 export interface MissionRoute {

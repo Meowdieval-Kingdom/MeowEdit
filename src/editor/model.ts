@@ -221,6 +221,13 @@ export interface MissionShopOffer {
   price: number;
 }
 
+export interface ShopPoolDefinition {
+  id: string;
+  name: string;
+  kinds: MissionShopOfferKind[];
+  exactOffers?: MissionShopOffer[];
+}
+
 export interface MissionNode {
   id: string;
   label: string;
@@ -235,6 +242,11 @@ export interface MissionNode {
   rewardContentId: string;
   shopOfferMode: "generated" | "exact";
   shopOffers: MissionShopOffer[];
+  shopPoolId?: string;
+  battleShopEnabled?: boolean;
+  shopPoolMode?: "inherit" | "mission" | "custom" | "exact";
+  shopPoolKinds?: MissionShopOfferKind[];
+  shopLevel?: number;
 }
 
 export interface MissionRoute {
@@ -421,6 +433,8 @@ export interface Workspace {
   selectedType: "dialogue" | "quest" | "army" | "mission" | null;
   selectedKey: string | null;
   activeNodeId: string | null;
+  /** Reusable shop pools defined for this set. */
+  shopPools?: ShopPoolDefinition[];
   /** Preview-only index of the current line inside a multi-line moment. */
   previewLineIndex?: number;
 }

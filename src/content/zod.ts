@@ -54,7 +54,15 @@ export const setDocumentSchema = z.object({
   kind: z.enum(["missions", "data"]),
   missionOrder: z.array(z.string()),
   minAppVersion: z.string().optional(),
-  requiredCapabilities: z.array(z.string()).optional()
+  requiredCapabilities: z.array(z.string()).optional(),
+  shopPools: z.array(z.object({
+    id: z.string().min(1),
+    name: localizedTextSchema,
+    kinds: z.array(z.enum(shopPoolKinds)),
+    exactOffers: z.array(z.object({
+      kind: z.enum(shopPoolKinds), contentId: namedRefSchema, price: z.number().int().nonnegative()
+    }).strict()).optional()
+  }).strict()).optional()
 }).strict();
 
 const completionEffectSchema = z.object({
@@ -226,7 +234,12 @@ export const missionDocumentSchema = z.object({
       shopOfferMode: z.string(),
       shopOffers: z.array(z.object({
         kind: z.enum(shopPoolKinds), contentId: namedRefSchema, price: z.number().int().nonnegative()
-      }).strict())
+      }).strict()),
+      shopPoolId: namedRefSchema.optional(),
+      battleShopEnabled: z.boolean().optional(),
+      shopPoolMode: z.enum(["inherit", "mission", "custom", "exact"]).optional(),
+      shopPoolKinds: z.array(z.enum(shopPoolKinds)).optional(),
+      shopLevel: z.number().int().min(1).max(4).optional()
     }).strict()),
     routes: z.array(z.object({
       id: z.string().min(1), fromNodeId: z.string(), toNodeId: z.string(), oneWay: z.boolean()
