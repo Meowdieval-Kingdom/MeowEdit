@@ -291,8 +291,6 @@ export interface DialogueSpeaker {
   defaultVoiceEvent?: string;
   /** Absolute FMOD pitch multiplier; omitted/0 inherits. */
   defaultVoicePitch?: number;
-  /** Optional portrait VFX id played for this narrator. */
-  defaultVfx?: string;
 }
 
 export interface DialogueSegment {
@@ -302,14 +300,17 @@ export interface DialogueSegment {
   face?: string;
   anim?: string;
   idleAnim?: string;
-  /** Animator playback multiplier applied to animations triggered from this line (1 = normal). */
+  /** Loop the one-shot animation until changed back to idle. */
+  animLoop?: boolean;
   animSpeed?: number;
   /** Optional CatSpeech FMOD event override for this line. */
   voiceEvent?: string;
   /** Absolute FMOD pitch multiplier for this line; omitted/0 inherits. */
   voicePitch?: number;
-  /** Optional portrait VFX id played when this line starts. */
+  /** Optional portrait VFX id; "none" disables a looping VFX. */
   vfx?: string;
+  /** Loop the VFX until set to none or a new moment starts. */
+  vfxLoop?: boolean;
 }
 
 export interface DialogueAction {

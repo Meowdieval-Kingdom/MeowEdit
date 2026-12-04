@@ -372,6 +372,7 @@ function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
         else if (typeof rawSpeaker.displayName === "string") rawSpeaker.displayName = { default: rawSpeaker.displayName, locales: {} };
         if (!rawSpeaker.side) rawSpeaker.side = "left";
         if (!rawSpeaker.mood) rawSpeaker.mood = "Normal";
+        if ("defaultVfx" in rawSpeaker) delete rawSpeaker.defaultVfx;
       }
     }
   }

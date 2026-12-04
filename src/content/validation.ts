@@ -738,7 +738,7 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           "Choose one of: " + [...voiceAllowed].join(", ") + ".", "dialogues", dialogueIndex);
     };
     const checkVfx = (value: string | undefined, path: string, label: string) => {
-      if (!vfxAllowed.size || value == null || value === "") return;
+      if (!vfxAllowed.size || value == null || value === "" || value === "none") return;
       if (!vfxAllowed.has(value))
         invalidValue(issues, path, label + ' "' + value + '" is not an authored portrait VFX.', "Choose one of: " + [...vfxAllowed].join(", ") + ".", "dialogues", dialogueIndex);
     };
@@ -799,7 +799,6 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
         checkSpeed(speaker.defaultSpeed, speakerPath + ".defaultSpeed", "Speaker defaultSpeed");
         checkPositiveOrZero(speaker.defaultAnimSpeed, speakerPath + ".defaultAnimSpeed", "Speaker defaultAnimSpeed");
         checkVoice(speaker.defaultVoiceEvent, speakerPath + ".defaultVoiceEvent", "Speaker defaultVoiceEvent");
-        checkVfx(speaker.defaultVfx, speakerPath + ".defaultVfx", "Speaker defaultVfx");
         checkPositiveOrZero(speaker.defaultVoicePitch, speakerPath + ".defaultVoicePitch", "Speaker defaultVoicePitch");
       });
       node.segments.forEach((segment, segmentIndex) => {

@@ -100,8 +100,6 @@ export function draftToWorkspace(
               ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
               ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
               ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
-          ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
-              ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
               ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
             })),
             segments: node.segments.map(segment => ({
@@ -110,10 +108,11 @@ export function draftToWorkspace(
               ...(segment.face ? { face: segment.face } : {}),
               ...(segment.anim ? { anim: segment.anim } : {}),
               ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
+              ...(segment.animLoop !== undefined ? { animLoop: segment.animLoop } : {}),
               ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
               ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
-          ...(segment.vfx ? { vfx: segment.vfx } : {}),
               ...(segment.vfx ? { vfx: segment.vfx } : {}),
+              ...(segment.vfxLoop !== undefined ? { vfxLoop: segment.vfxLoop } : {}),
               ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
             })),
             actions: implicit ? [] : node.actions.map(action => {
@@ -354,7 +353,6 @@ export function workspaceToDraft(
           ...(speaker.defaultIdleAnim ? { defaultIdleAnim: speaker.defaultIdleAnim } : {}),
           ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: speaker.defaultAnimSpeed } : {}),
           ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
-          ...(speaker.defaultVfx ? { defaultVfx: speaker.defaultVfx } : {}),
           ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
         })),
         segments: node.segments.map(segment => ({
@@ -363,9 +361,11 @@ export function workspaceToDraft(
           ...(segment.face ? { face: segment.face } : {}),
           ...(segment.anim ? { anim: segment.anim } : {}),
           ...(segment.idleAnim ? { idleAnim: segment.idleAnim } : {}),
+          ...(segment.animLoop !== undefined ? { animLoop: segment.animLoop } : {}),
           ...(segment.animSpeed ? { animSpeed: segment.animSpeed } : {}),
           ...(segment.voiceEvent ? { voiceEvent: segment.voiceEvent } : {}),
           ...(segment.vfx ? { vfx: segment.vfx } : {}),
+          ...(segment.vfxLoop !== undefined ? { vfxLoop: segment.vfxLoop } : {}),
           ...(segment.voicePitch ? { voicePitch: segment.voicePitch } : {})
         })),
         actions

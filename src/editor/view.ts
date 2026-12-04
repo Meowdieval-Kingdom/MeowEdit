@@ -462,7 +462,7 @@ function voiceControls(prefix: string, value: { voiceEvent?: string; defaultVoic
 
 function performanceControls(
   prefix: string,
-  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animSpeed?: number; voiceEvent?: string; voicePitch?: number; vfx?: string },
+  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animLoop?: boolean; animSpeed?: number; voiceEvent?: string; voicePitch?: number; vfx?: string; vfxLoop?: boolean },
   options: { speed?: boolean; face?: boolean; anim?: boolean; idle?: boolean }
 ): string {
   return (options.speed ? speedControls(prefix + ".speed", value.speed) : "") +
@@ -472,11 +472,13 @@ function performanceControls(
       [["", "None"], ...ONE_SHOT_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
     (options.idle ? selectField("Idle animation", prefix + ".idleAnim", value.idleAnim ?? "",
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
+    (options.anim ? checkboxField("Loop animation until idle", prefix + ".animLoop", value.animLoop === true) : "") +
     inputField("Animation speed ×", prefix + ".animSpeed", value.animSpeed ?? "",
       { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
     voiceControls(prefix, value) +
     selectField("Portrait VFX", prefix + ".vfx", value.vfx ?? "",
-      [["", "None"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true);
+      [["", "None"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true) +
+    checkboxField("Loop VFX until none", prefix + ".vfxLoop", value.vfxLoop === true);
 }
 
 function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): string {
@@ -487,9 +489,7 @@ function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): str
       [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
     inputField("Animation speed ×", prefix + ".defaultAnimSpeed", speaker.defaultAnimSpeed ?? "",
       { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
-    voiceControls(prefix, speaker, true) +
-    selectField("Portrait VFX", prefix + ".defaultVfx", speaker.defaultVfx ?? "",
-      [["", "Inherit"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true);
+    voiceControls(prefix, speaker, true);
 }
 
 function renderSegment(

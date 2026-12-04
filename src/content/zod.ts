@@ -278,8 +278,7 @@ export const dialogueDocumentSchema = z.object({
       defaultIdleAnim: z.string().optional(),
       defaultAnimSpeed: z.number().nonnegative().optional(),
       defaultVoiceEvent: z.string().optional(),
-      defaultVoicePitch: z.number().nonnegative().optional(),
-      defaultVfx: z.string().optional()
+      defaultVoicePitch: z.number().nonnegative().optional()
     }).strict()),
     segments: z.array(z.object({
       speakerIds: z.array(z.string()), text: localizedTextSchema,
@@ -287,10 +286,12 @@ export const dialogueDocumentSchema = z.object({
       face: z.string().optional(),
       anim: z.string().optional(),
       idleAnim: z.string().optional(),
+      animLoop: z.boolean().optional(),
       animSpeed: z.number().nonnegative().optional(),
       voiceEvent: z.string().optional(),
       voicePitch: z.number().nonnegative().optional(),
-      vfx: z.string().optional()
+      vfx: z.string().optional(),
+      vfxLoop: z.boolean().optional()
     }).strict()),
     actions: z.array(z.object({
       label: localizedTextSchema,
