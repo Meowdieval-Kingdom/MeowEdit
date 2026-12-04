@@ -32,6 +32,7 @@
   "mission-add-event-condition",
   "mission-add-floor",
   "mission-add-node-event",
+  "mission-add-shop-pool",
   "mission-node",
   "mission-node-tool",
   "mission-remove-event",
