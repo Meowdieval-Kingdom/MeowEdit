@@ -156,9 +156,10 @@ describe("content validation", () => {
     shop.shopOffers[2].contentId = "missing-spell";
     shop.shopOffers[1].price = -1;
     shop.shopOffers.push({ kind: "Unit", contentId: "Peasants/Fighter/2", price: 0 });
+    shop.shopOffers.push({ kind: "Unit", contentId: "Peasants/Fighter/2", price: 0 });
     floor.shopLevel = 5;
     messages = validateMission(mission, workspaceFixture(), catalog).map(issue => issue.message);
-    expect(messages.some(message => message.includes("exact shop “Market” needs exactly three offers"))).toBe(true);
+    expect(messages.some(message => message.includes("exact shop “Market” needs one to three offers"))).toBe(true);
     expect(messages.some(message => message.includes("unknown SpellUnlock item"))).toBe(true);
     expect(messages.some(message => message.includes("prices must be whole numbers"))).toBe(true);
     expect(messages.some(message => message.includes("shop tier must be a whole number from 1 to 4"))).toBe(true);

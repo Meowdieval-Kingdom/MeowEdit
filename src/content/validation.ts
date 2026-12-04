@@ -537,10 +537,10 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           });
       }
       for (const node of floor.nodes) {
-        if (node.shopOfferMode === "exact" && node.shopOffers.length !== 3)
+        if (node.shopOfferMode === "exact" && (node.shopOffers.length < 1 || node.shopOffers.length > 3))
           issues.push({
             path: floorPath + ".nodes", code: "exact-shop-offers",
-            message: 'Shop node "' + node.label.default + '" expects exactly three offers but has ' + node.shopOffers.length + '.',
+            message: 'Shop node "' + node.label.default + '" must have one to three offers but has ' + node.shopOffers.length + '.',
             hint: "Adventure shops show three items. Add or remove offers until there are three.",
             section: "missions", entryIndex: missionIndex
           });

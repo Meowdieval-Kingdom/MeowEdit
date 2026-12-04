@@ -514,7 +514,7 @@ function validateMissionFloor(
         issues.push({ level: "error", message: prefix + "choose generated stock or exact offers for shop “" + node.label + "”." });
       }
       if (node.shopOfferMode === "exact") {
-        if (node.shopOffers.length !== 3) issues.push({ level: "error", message: prefix + "exact shop “" + node.label + "” needs exactly three offers, matching the Adventure map shop." });
+        if (node.shopOffers.length < 1 || node.shopOffers.length > 3) issues.push({ level: "error", message: prefix + "exact shop “" + node.label + "” needs one to three offers." });
         const offerKeys = node.shopOffers.map(offer => offer.kind + ":" + offer.contentId);
         if (!uniqueValues(offerKeys)) issues.push({ level: "error", message: prefix + "exact shop offers must be unique." });
         for (const offer of node.shopOffers) {
