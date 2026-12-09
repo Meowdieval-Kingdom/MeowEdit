@@ -56,6 +56,18 @@ export function loadSession(): ContentSession {
       const value = entry as Partial<PendingEdit> | null;
       return valid(value) && typeof (value as PendingEdit | null)?.setId === "string";
     };
+    const tabValid = (entry: unknown): entry is EditorTabState => {
+      const value = entry as Partial<EditorTabState> | null;
+      return !!value && typeof value.key === "string" && typeof value.label === "string"
+        && typeof value.workspace === "string"
+        && ["dialogues", "quests", "armies", "missions"].includes(value.section ?? "")
+        && (value.step === undefined || typeof value.step === "number")
+        && (value.mode === undefined || value.mode === "guided" || value.mode === "full");
+    };
+    const tabs: Record<string, EditorTabState[]> = {};
+    if (loaded.tabs && typeof loaded.tabs === "object" && !Array.isArray(loaded.tabs))
+      for (const [setId, entries] of Object.entries(loaded.tabs))
+        if (Array.isArray(entries)) tabs[setId] = entries.filter(tabValid).slice(-20);
     return {
       help: loaded.help === true,
       savedAt: typeof loaded.savedAt === "string" ? loaded.savedAt : null,
@@ -64,8 +76,7 @@ export function loadSession(): ContentSession {
       recent: Array.isArray(loaded.recent) ? loaded.recent.filter(valid).slice(0, 5) : [],
       pending: Array.isArray(loaded.pending) ? loaded.pending.filter(pendingValid) : [],
       unpublished: Array.isArray(loaded.unpublished) ? loaded.unpublished.filter(id => typeof id === "string") : [],
-      tabs: loaded.tabs && typeof loaded.tabs === "object" && !Array.isArray(loaded.tabs)
-        ? loaded.tabs as Record<string, EditorTabState[]> : {}
+      tabs
     };
   } catch {
     return { ...DEFAULT };

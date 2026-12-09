@@ -49,13 +49,15 @@ export function loadWorkspace(
   return draftToWorkspace(draft, capabilities, selected);
 }
 
-export function saveWorkspace(setId: string, workspace: Workspace, syncedDraftVersion?: number): void {
+export function saveWorkspace(setId: string, workspace: Workspace, syncedDraftVersion?: number): boolean {
   try {
     localStorage.setItem(workspaceKey(setId), JSON.stringify(workspace));
     if (syncedDraftVersion !== undefined)
       localStorage.setItem(metaKey(setId), JSON.stringify({ syncedDraftVersion }));
+    return true;
   } catch {
     // The cloud save reports storage failures; keep the in-memory workspace usable.
+    return false;
   }
 }
 

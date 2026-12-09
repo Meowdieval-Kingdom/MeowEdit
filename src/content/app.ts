@@ -491,6 +491,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     return { response: result, body: await result.json().catch(() => null) as (T & { error?: string }) | null };
   }, undefined, init?.signal);
   if (!response.ok) throw new RequestError(body?.error ?? "The request failed (" + response.status + ").", response.status, body);
+  if (body == null) throw new RequestError("The server returned an empty response.", response.status);
   return body as T;
 }
 
@@ -2127,6 +2128,10 @@ async function saveDraft(state: AppState): Promise<string> {
     );
     if (isDraftConflict(result)) {
       state.status = "Draft conflict: the server is at version " + result.currentVersion + ". Reopen the set to refresh.";
+      return state.status;
+    }
+    if (typeof result?.draftVersion !== "number") {
+      state.status = "The server response was missing the draft version; nothing was marked saved.";
       return state.status;
     }
     state.draftVersion = result.draftVersion;

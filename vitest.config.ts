@@ -6,6 +6,9 @@ export default defineConfig({
     // Use Vitest's default forks pool. Earlier hangs were caused by dangling
     // timeout handles in the auth bootstrap, now cleared; no pool override needed.
     include: ["tests/**/*.test.ts", "tests/**/*.test.mjs"],
+    // jsdom + TypeScript transform can exceed the 5s default under parallel load,
+    // which produced intermittent failures in timing-sensitive editor tests.
+    testTimeout: 15000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

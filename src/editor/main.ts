@@ -38,9 +38,11 @@ import { workspaceToDraft } from "./convert";
 import { hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
 import {
   activeDialogueJson, activeArmyJson, activeMissionJson, activeQuestJson,
-  decodeZipText, parseImportedJson, suggestedFilename, workspacePackage
+  decodeZipText, parseImportedJson, suggestedFilename
 } from "./export";
-import { readStoredZip } from "./zip";
+import { createStoredZip, readStoredZip } from "./zip";
+import { packContentSet } from "../content/packer";
+import { emptyContentSet } from "../content/factory";
 import { normalizeArmy, normalizeMission, normalizeQuest } from "./import-normalizers";
 import { escapeHtml, guidedStepForAdvancedSection, missionGuidedSteps, renderApp, renderLivePreview, renderValidationSummary, renderArmyEntityPreview, renderArmyAbilityPreview, setContextGroupFolded, setScratchMode, setGuidedContextUnmuted, toggleGuidedStepList, type ArmyAbilityFilters, type ArmyAbilityKind, type ArmyAbilitySelections, type EditorMode, type QuestLibraryEntry } from "./view";
 import { SCRATCH_WORKSPACE } from "./workspace-store";
@@ -322,7 +324,8 @@ async function loadArmyCatalog(): Promise<ArmyCatalog> {
 function saveWorkspace(): void {
   if (!mountOptions) return;
   if (mountOptions.setId) {
-    persistWorkspace(mountOptions.setId, workspace);
+    if (!persistWorkspace(mountOptions.setId, workspace))
+      showToast("Local storage is full; your workspace could not be cached locally.", "warning");
     markWorkspaceDirty(mountOptions.setId);
   } else saveScratchWorkspace(workspace);
   persistEditorSession();
@@ -1616,10 +1619,16 @@ function exportActive(): void {
   }
 }
 
-function exportPackage(): void {
-  const filename = "meowdieval-content-" + new Date().toISOString().slice(0, 10) + ".zip";
-  download(filename, workspacePackage(workspace, roster), "application/zip");
-  showToast("Mission content package downloaded.");
+async function exportPackage(): Promise<void> {
+  if (!mountOptions) return;
+  const draft = mountOptions.draft
+    ? structuredClone(mountOptions.draft)
+    : emptyContentSet("scratch-set", "Scratch");
+  workspaceToDraft(draft, workspace, mountOptions.capabilities);
+  const packed = await packContentSet(draft);
+  const blob = createStoredZip(packed.files.map(file => ({ path: packed.packageId + "/" + file.path, content: file.content })));
+  download(packed.packageId + ".zip", blob, "application/zip");
+  showToast("Content package " + packed.packageId + " downloaded.");
 }
 
 function importedDefaultContinue(rawNode: Record<string, any>, index: number, nodes: Array<Record<string, any>>): Record<string, any> | undefined {
@@ -2719,7 +2728,7 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       return true;
     case "open-transfer": document.querySelector<HTMLDialogElement>("#transfer-dialog")?.showModal(); return true;
     case "export-active": exportActive(); return true;
-    case "export-package": exportPackage(); return true;
+    case "export-package": void exportPackage(); return true;
     case "bridge-sign-out":
       getBridgeActions()?.signOut();
       return true;

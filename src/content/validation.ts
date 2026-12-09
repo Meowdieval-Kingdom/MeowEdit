@@ -58,6 +58,13 @@ const STARTING_NODE_MAX = 30;
 const TIMER_LOGIC_KINDS = ["standard", "timer", "timer-project"];
 const TIMER_COUNT_EVENTS = ["any-battle-completed", "battle-won"];
 
+// Bundled fallback vocabulary, mirroring DialogueAnimationCatalog + FaceMood. Used only when the
+// capability manifest does not carry the dialogue block, so validation never silently stops.
+const FALLBACK_FACE_MOODS = ["Normal", "Cute", "Sleeping", "Hurt", "Confused", "Mad"];
+const FALLBACK_ONE_SHOT_ANIMATIONS = ["Attack", "Ability", "Win"];
+const FALLBACK_IDLE_ANIMATIONS = ["Idle", "IdleVariant1", "IdleVariant2", "Walk", "AttackLoop"];
+const FALLBACK_SPEED_PRESETS = ["default", "fast", "slow"];
+
 const FIELD_LABELS: Record<string, string> = {
   itemId: "Item", speakerUnitId: "Speaker unit", escortUnitId: "Escort unit",
   rewardContentId: "Reward", boardPreviewUnitId: "Board character",
@@ -698,14 +705,15 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
 
   set.dialogues.forEach((dialogue, dialogueIndex) => {
     const dialogueCapabilities = capabilities.dialogue;
-    const faceAllowed = dialogueCapabilities?.faceMoods ?? [];
-    const oneShotAllowed = dialogueCapabilities?.oneShotAnimations ?? [];
-    const idleAllowed = dialogueCapabilities?.idleAnimations ?? [];
-    const speedAllowed = dialogueCapabilities?.speedPresets ?? [];
-    const voiceAllowed = new Set(dialogueCapabilities?.voiceEvents ?? capabilities.voiceEvents ?? []);
+    // Fall back to the bundled catalog so a stale bridge manifest cannot disable checks.
+    const faceAllowed = dialogueCapabilities?.faceMoods?.length ? dialogueCapabilities.faceMoods : FALLBACK_FACE_MOODS;
+    const oneShotAllowed = dialogueCapabilities?.oneShotAnimations?.length ? dialogueCapabilities.oneShotAnimations : FALLBACK_ONE_SHOT_ANIMATIONS;
+    const idleAllowed = dialogueCapabilities?.idleAnimations?.length ? dialogueCapabilities.idleAnimations : FALLBACK_IDLE_ANIMATIONS;
+    const speedAllowed = dialogueCapabilities?.speedPresets?.length ? dialogueCapabilities.speedPresets : FALLBACK_SPEED_PRESETS;
+    const voiceAllowed = new Set(dialogueCapabilities?.voiceEvents?.length ? dialogueCapabilities.voiceEvents : capabilities.voiceEvents ?? []);
     const vfxAllowed = new Set(dialogueCapabilities?.vfx ?? []);
     const hasDialogueVocabulary = faceAllowed.length > 0 && oneShotAllowed.length > 0 && idleAllowed.length > 0
-      && speedAllowed.length > 0 && voiceAllowed.size > 0;
+      && speedAllowed.length > 0;
     const faceInsensitive = (value: string, allowed: readonly string[]) =>
       allowed.some(candidate => candidate.toLowerCase() === value.toLowerCase());
     const checkFace = (value: string | undefined, path: string, label: string) => {
