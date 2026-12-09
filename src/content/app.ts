@@ -381,6 +381,13 @@ function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
   return draft;
 }
 
+/** Runs the compatibility normalizer and reports whether it changed anything. */
+function normalizeDraftReporting(draft: ContentSetDocument): boolean {
+  const before = JSON.stringify(draft);
+  normalizeDraft(draft);
+  return before !== JSON.stringify(draft);
+}
+
 /**
  * Older caches may predate the mission settings flags. Default the missing
  * booleans to true on any loaded draft so validation never fails on a phantom
@@ -1575,7 +1582,8 @@ async function renameSet(container: HTMLElement, state: AppState, setId: string)
   if (!name) return;
   let draft = records[setId]?.draft;
   let version = records[setId]?.draftVersion ?? 0;
-  if (summary && summary.draftVersion > 0) {
+  const hasLocalEdits = hasUnsyncedWorkspace(setId) && !!draft;
+  if (summary && summary.draftVersion > 0 && !hasLocalEdits) {
     try {
       const loaded = await requestJson<{ draft: ContentSetDocument; draftVersion: number }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
@@ -1657,15 +1665,18 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   const cloudIsNewer = cloudVersion > localVersion;
   let draft: ContentSetDocument | undefined;
   let version = localVersion;
+  let repaired = false;
   if (hasLocalEdits) {
     // Unsynced editor edits are authoritative: never overwrite them with a newer
     // cloud draft. renderSetView flags the newer draft with a refresh dot instead.
-    draft = normalizeDraft(local.draft);
+    repaired = normalizeDraftReporting(local.draft) || repaired;
+    draft = local.draft;
   } else if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0 || cloudIsNewer) {
     try {
       const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
-      draft = normalizeDraft(loaded.draft);
+      repaired = normalizeDraftReporting(loaded.draft) || repaired;
+      draft = loaded.draft;
       version = loaded.draftVersion;
       if (cloudIsNewer) {
         // The cloud draft is authoritative and there are no local edits to protect:
@@ -1683,7 +1694,10 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
       return;
     }
   } else {
-    draft = local?.draft ? normalizeDraft(local.draft) : undefined;
+    if (local?.draft) {
+      repaired = normalizeDraftReporting(local.draft) || repaired;
+      draft = local.draft;
+    }
   }
   // An empty local/cloud draft must never hide a published package that still has content.
   if ((!draft || isEmptyDraft(draft)) && published) {
@@ -1715,6 +1729,10 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   state.validation = validateContentSet(draft, state.capabilities);
   state.baseline = structuredClone(draft);
   state.dirty = false;
+  if (repaired) {
+    state.status = "Some fields were auto-completed for compatibility. Review this set before publishing.";
+    showToast(state.status, "warning");
+  }
   renderSetView(container, state);
 }
 
