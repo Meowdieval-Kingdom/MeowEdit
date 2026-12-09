@@ -178,7 +178,7 @@ describe("structured contract fixtures", () => {
     expect(validateContentSet(wrongCase, capabilities).valid).toBe(false);
   });
 
-  it("matches the shared cross-repo hash vector byte for byte", async () => {
+  it("matches the local packer hash vector", async () => {
     const vector = fixture("packer-vector.json") as { contentHash: string; packageId: string };
     const packed = await packContentSet(validSet, capabilities);
     expect(packed.contentHash).toBe(vector.contentHash);

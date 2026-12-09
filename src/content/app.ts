@@ -2104,7 +2104,7 @@ async function publishDraft(state: AppState): Promise<string> {
     state.status = "Publish cancelled.";
     return state.status;
   }
-  if (state.pending.some(item => item.setId === state.setId)) {
+  if (state.dirty || state.pending.some(item => item.setId === state.setId)) {
     const saved = await saveDraft(state);
     if (saved.startsWith("Draft conflict") || saved.startsWith("Fix the validation") || saved.startsWith("Upload failed")) return saved;
   }

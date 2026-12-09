@@ -189,6 +189,7 @@ function localIds(set: ContentSetDocument): Set<string> {
     floor.nodes.forEach(node => ids.add(node.id));
     floor.routes.forEach(route => ids.add(route.id));
   }));
+  (set.set.shopPools ?? []).forEach(pool => ids.add(pool.id));
   return ids;
 }
 
@@ -226,7 +227,7 @@ function invalidValue(issues: ValidationIssue[], path: string, message: string, 
 }
 
 function missingReference(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
-  issues.push({ path, code: "missing-reference", severity: "error", message, hint, section, entryIndex });
+  issues.push({ path, code: "missing-reference", reason: "missing-reference", severity: "error", message, hint, section, entryIndex });
 }
 
 function invalidParameter(issues: ValidationIssue[], path: string, message: string, hint: string, section?: string, entryIndex?: number): void {
@@ -362,7 +363,8 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
     ["quest", set.quests.map(quest => quest.id), "quests"],
     ["army", set.armies.map(army => army.id), "armies"],
     ["mission", set.missions.map(mission => mission.id), "missions"],
-    ["dialogue", set.dialogues.map(dialogue => dialogue.sequenceId), "dialogues"]
+    ["dialogue", set.dialogues.map(dialogue => dialogue.sequenceId), "dialogues"],
+    ["shop pool", (set.set.shopPools ?? []).map(pool => pool.id), "set.shopPools"]
   ] as const) {
     const seen = new Set<string>();
     for (const id of ids) {
@@ -549,11 +551,13 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           });
       }
       for (const node of floor.nodes) {
-        if (node.shopOfferMode === "exact" && (node.shopOffers.length < 1 || node.shopOffers.length > 3))
+        const exactMode = node.shopOfferMode === "exact" || node.shopPoolMode === "exact";
+        if (!exactMode) continue;
+        if (node.shopOffers.length < 1 || node.shopOffers.length > 3)
           issues.push({
             path: floorPath + ".nodes", code: "exact-shop-offers",
             message: 'Shop node "' + node.label.default + '" must have one to three offers but has ' + node.shopOffers.length + '.',
-            hint: "Adventure shops show three items. Add or remove offers until there are three.",
+            hint: "Adventure shops show one to three items. Add or remove offers.",
             section: "missions", entryIndex: missionIndex
           });
       }
@@ -791,6 +795,11 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           hint: "Add a headline or a speaker so the game has something to show here.",
           section: "dialogues", entryIndex: dialogueIndex
         });
+      const speakerIds = new Set(node.speakers.map(speaker => speaker.id));
+      if (speakerIds.size !== node.speakers.length)
+        invalidValue(issues, nodePath + ".speakers",
+          'Dialogue "' + dialogue.sequenceId + '" moment "' + node.id + '" repeats a speaker ID.',
+          "Each speaker in a moment needs its own ID.", "dialogues", dialogueIndex);
       node.speakers.forEach((speaker, speakerIndex) => {
         const speakerPath = nodePath + ".speakers[" + speakerIndex + "]";
         checkFace(speaker.mood, speakerPath + ".mood", "Speaker mood");
@@ -803,6 +812,12 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
       });
       node.segments.forEach((segment, segmentIndex) => {
         const segmentPath = nodePath + ".segments[" + segmentIndex + "]";
+        segment.speakerIds.forEach((speakerId, refIndex) => {
+          if (!speakerIds.has(speakerId))
+            missingReference(issues, segmentPath + ".speakerIds[" + refIndex + "]",
+              'Dialogue "' + dialogue.sequenceId + '" moment "' + node.id + '" references unknown speaker "' + speakerId + '".',
+              "Choose a speaker defined in this moment.", "dialogues", dialogueIndex);
+        });
         checkFace(segment.face, segmentPath + ".face", "Segment face");
         checkAnimation(segment.anim, segmentPath + ".anim", "Segment anim", false);
         checkAnimation(segment.idleAnim, segmentPath + ".idleAnim", "Segment idleAnim", true);
