@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeArmy, normalizeMission, normalizeQuest } from "../src/editor/import-normalizers";
+import { normalizeArmy, normalizeDialogue, normalizeMission, normalizeQuest } from "../src/editor/import-normalizers";
 
 describe("content import normalization", () => {
   it("upgrades old army files and preserves per-placement spell IDs", () => {
@@ -98,5 +98,23 @@ describe("content import normalization", () => {
       randomSettings: { nodeCount: 14, questNodeCount: 0, shopNodeCount: 2 }, nodes: [], routes: []
     });
     expect(mission.settings).toMatchObject({ startingLives: 3, startingSardines: 10, questNodeCountPerRandomFloor: 0 });
+  });
+
+  it("normalizes imported dialogues and keeps VFX/loop fields", () => {
+    const dialogue = normalizeDialogue({
+      sequenceId: "imported",
+      nodes: [{
+        id: "opening",
+        headline: { default: "Elder", locales: {} },
+        textSpeed: 34,
+        speakers: [{ id: "elder", unitId: { id: "Peasants/Village Elder/1", label: { default: "", locales: {} } }, displayName: { default: "Village Elder", locales: {} } }],
+        segments: [{ speakerIds: ["elder"], text: { default: "Hi", locales: {} }, vfx: "ElderAura_Cast", vfxLoop: true, anim: "Attack", animLoop: true }],
+        actions: [{ label: { default: "Continue", locales: {} }, targetNodeId: "" }]
+      }]
+    });
+    expect(dialogue.sequence.sequenceId).toBe("imported");
+    expect(dialogue.sequence.nodes[0].speakers[0].unitId).toBe("Peasants/Village Elder/1");
+    expect(dialogue.sequence.nodes[0].segments[0]).toMatchObject({ text: "Hi", vfx: "ElderAura_Cast", vfxLoop: true, anim: "Attack", animLoop: true });
+    expect(dialogue.sequence.nodes[0].actions[0].targetNodeId).toBe("");
   });
 });

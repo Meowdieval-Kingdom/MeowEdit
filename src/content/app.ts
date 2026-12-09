@@ -15,7 +15,7 @@ import { gameCapabilitiesSchema } from "./zod";
 import type { ContentSetDocument, GameCapabilities } from "./types";
 import { validateContentSet, reasonForIssue, type ValidationResult } from "./validation";
 import {
-  clearWorkspace, hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceSynced,
+  clearWorkspace, hasUnsyncedWorkspace, isWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceSynced,
   saveScratchWorkspace, SCRATCH_WORKSPACE
 } from "../editor/workspace-store";
 import { draftToWorkspace, workspaceToDraft } from "../editor/convert";
@@ -27,6 +27,8 @@ import {
 import { readStoredZip } from "../editor/zip";
 import { reloadForStaleChunk } from "../stale-chunk";
 import type { Workspace } from "../editor/model";
+import { createKey } from "../editor/model";
+import { normalizeArmy, normalizeDialogue, normalizeMission, normalizeQuest } from "../editor/import-normalizers";
 
 interface SetSummary {
   setId: string;
@@ -1222,30 +1224,64 @@ async function continueEditing(container: HTMLElement, state: AppState, input: {
   return true;
 }
 
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_ENTRIES = 256;
+const MAX_IMPORT_TOTAL_BYTES = 5 * 1024 * 1024;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function selectedImportRoot(entries: Map<string, Uint8Array>): unknown {
+  let total = 0;
+  if (entries.size > MAX_IMPORT_ENTRIES) throw new Error("The ZIP contains too many files.");
+  for (const bytes of entries.values()) {
+    total += bytes.byteLength;
+    if (total > MAX_IMPORT_TOTAL_BYTES) throw new Error("The ZIP content is too large.");
+  }
+  const paths = [...entries.keys()];
+  const preferred = paths.find(path => /(^|\/)workspace\.json$/i.test(path))
+    ?? paths.find(path => /(^|\/)meowedit-workspace\.json$/i.test(path))
+    ?? paths.find(path => /(^|\/)content\.json$/i.test(path) || /(^|\/)draft\.json$/i.test(path) || /(^|\/)set\.json$/i.test(path));
+  const candidates = preferred ? [preferred] : paths.filter(path => path.toLowerCase().endsWith(".json"));
+  for (const path of candidates) {
+    const parsed = parseImportedJson(decodeZipText(entries.get(path)!));
+    if (isPlainRecord(parsed) && SECTIONS.some(section => Array.isArray((parsed as Record<string, unknown>)[section]))) return parsed;
+  }
+  throw new Error("The ZIP contains no supported MeowEdit workspace.");
+}
+
 async function importLocalFile(file: File): Promise<void> {
+  if (file.size > MAX_IMPORT_FILE_BYTES) throw new Error("The import file is too large.");
   let parsed: unknown;
   if (file.name.toLowerCase().endsWith(".zip")) {
-    const entries = readStoredZip(new Uint8Array(await file.arrayBuffer()));
-    const first = [...entries.values()].map(bytes => decodeZipText(bytes))[0];
-    if (!first) throw new Error("The ZIP contains no content.");
-    parsed = parseImportedJson(first);
-  } else parsed = parseImportedJson(await file.text());
-  const workspace = loadScratchWorkspace();
-  const before = SECTIONS.reduce((sum, section) => sum + (workspace[section] as unknown as unknown[]).length, 0);
-  // normalizers are intentionally not used here: imports must land in the editor's native shape.
-  const record = parsed as Record<string, unknown>;
+    parsed = selectedImportRoot(readStoredZip(new Uint8Array(await file.arrayBuffer())));
+  } else {
+    const text = await file.text();
+    if (text.length > MAX_IMPORT_FILE_BYTES) throw new Error("The import file is too large.");
+    parsed = parseImportedJson(text);
+  }
+  if (!isPlainRecord(parsed)) throw new Error("The import must be a JSON object.");
+  const workspace = structuredClone(loadScratchWorkspace());
+  const usedKeys = new Set(SECTIONS.flatMap(section => (workspace[section] as Array<{ key?: unknown }>).map(item => String(item.key ?? "")).filter(Boolean)));
   for (const section of SECTIONS) {
-    const list = record[section];
-    if (Array.isArray(list)) {
-      for (const item of list) {
-        const withKey = { ...(item as Record<string, unknown>), key: (item as Record<string, unknown>).key ?? "local-" + Date.now().toString(36) };
-        (workspace[section] as unknown as Array<Record<string, unknown>>).push(withKey);
-      }
+    const list = parsed[section];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) throw new Error(`The ${section} section must be an array.`);
+    for (const item of list) {
+      if (!isPlainRecord(item)) throw new Error(`The ${section} section contains an invalid record.`);
+      const normalized = section === "dialogues" ? normalizeDialogue(item, createKey) as unknown as Record<string, unknown>
+        : section === "quests" ? normalizeQuest(item, createKey) as unknown as Record<string, unknown>
+        : section === "armies" ? normalizeArmy(item, createKey) as unknown as Record<string, unknown>
+        : normalizeMission(item, createKey) as unknown as Record<string, unknown>;
+      const key = String(normalized.key ?? "");
+      if (!key || usedKeys.has(key)) throw new Error(`The ${section} import contains a duplicate or missing key.`);
+      usedKeys.add(key);
+      (workspace[section] as unknown as Array<Record<string, unknown>>).push(normalized);
     }
   }
-  const after = SECTIONS.reduce((sum, section) => sum + (workspace[section] as unknown as unknown[]).length, 0);
+  if (!isWorkspace(workspace)) throw new Error("The import did not produce a valid editor workspace.");
   saveScratchWorkspace(workspace);
-  if (after === before) throw new Error("No supported content found in this file.");
 }
 
 interface EditorTarget {

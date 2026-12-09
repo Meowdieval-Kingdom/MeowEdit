@@ -3,6 +3,7 @@ import {
   DEFAULT_QUEST,
   emptyTimerLogic,
   type ArmyRecord,
+  type DialogueRecord,
   type MissionRecord,
   type AdventureQuestDefinition,
   type KillCountTargetKind,
@@ -130,6 +131,79 @@ export function normalizeQuest(value: unknown, idFactory: IdFactory = createKey)
       minimumNodeDistances: Array.isArray(extensionSource.minimumNodeDistances) ? extensionSource.minimumNodeDistances.map((rule: Record<string, any>, index: number) => ({
         id: String(rule.id ?? "distance-" + (index + 1)), fromNodeKind: String(rule.fromNodeKind ?? "QuestStart"), toNodeKind: String(rule.toNodeKind ?? "Battle"), minimumHops: Number(rule.minimumHops ?? 1)
       })) : []
+    }
+  };
+}
+
+export function normalizeDialogue(value: unknown, idFactory: IdFactory = createKey): DialogueRecord {
+  const source = value as Record<string, any>;
+  const workspaceMeta = source._meowEditWorkspace ?? {};
+  const sequenceSource = source.sequence ?? source;
+  const nodes = Array.isArray(sequenceSource.nodes) ? sequenceSource.nodes : [];
+  return {
+    key: String(workspaceMeta.key ?? idFactory("dialogue-import")),
+    sequenceIdAuto: workspaceMeta.sequenceIdAuto === true,
+    ...(source.hidden !== undefined ? { hidden: source.hidden === true } : {}),
+    sequence: {
+      schemaVersion: 1 as const,
+      sequenceId: String(sequenceSource.sequenceId ?? "imported-dialogue"),
+      startNodeId: String(sequenceSource.startNodeId ?? nodes[0]?.id ?? ""),
+      pauseMode: sequenceSource.pauseMode === "continue" ? "continue" as const : "pause" as const,
+      defaultCharactersPerSecond: Number(sequenceSource.defaultCharactersPerSecond ?? 34),
+      nodes: nodes.map((rawNode: Record<string, any>, nodeIndex: number) => {
+        const actions = Array.isArray(rawNode.actions) ? rawNode.actions as Array<Record<string, any>> : [];
+        const defaultContinue = actions.find((action) => action.meowEdit?.defaultContinue === true)
+          ?? (actions.length === 1 && String(actions[0].label ?? "Continue").trim() === "Continue" && !actions[0].decision && !actions[0].meowEdit?.decision
+            && String(actions[0].targetNodeId ?? "") === String(nodes[nodeIndex + 1]?.id ?? "") ? actions[0] : undefined);
+        return {
+          id: String(rawNode.id ?? "node"),
+          headline: text(rawNode.headline),
+          ...(workspaceMeta.nodeNames?.[String(rawNode.id)] ? { editorLabel: String(workspaceMeta.nodeNames[String(rawNode.id)]) } : {}),
+          ...(workspaceMeta.nodePositions?.[String(rawNode.id)] && typeof workspaceMeta.nodePositions[String(rawNode.id)] === "object"
+            ? { editorPosition: { x: Number(workspaceMeta.nodePositions[String(rawNode.id)].x ?? 0), y: Number(workspaceMeta.nodePositions[String(rawNode.id)].y ?? 0), reverse: workspaceMeta.nodePositions[String(rawNode.id)].reverse === true } }
+            : {}),
+          textSpeed: typeof rawNode.textSpeed === "number" ? "default" as const : String(rawNode.textSpeed ?? "default"),
+          ...(typeof rawNode.textSpeed === "number" ? { originalTextSpeed: rawNode.textSpeed } : {}),
+          speakers: Array.isArray(rawNode.speakers) ? rawNode.speakers.map((speaker: Record<string, any>, index: number) => ({
+            id: String(speaker.id ?? "speaker-" + (index + 1)),
+            unitId: refId(speaker.unitId),
+            displayName: text(speaker.displayName),
+            side: speaker.side === "right" ? "right" as const : "left" as const,
+            mood: String(speaker.mood ?? "Normal"),
+            ...(speaker.defaultSpeed ? { defaultSpeed: speaker.defaultSpeed } : {}),
+            ...(speaker.defaultFace ? { defaultFace: String(speaker.defaultFace) } : {}),
+            ...(speaker.defaultIdleAnim ? { defaultIdleAnim: String(speaker.defaultIdleAnim) } : {}),
+            ...(speaker.defaultAnimSpeed ? { defaultAnimSpeed: Number(speaker.defaultAnimSpeed) } : {}),
+            ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: String(speaker.defaultVoiceEvent) } : {}),
+            ...(speaker.defaultVoicePitch ? { defaultVoicePitch: Number(speaker.defaultVoicePitch) } : {})
+          })) : [],
+          segments: Array.isArray(rawNode.segments) ? rawNode.segments.map((segment: Record<string, any>) => ({
+            speakerIds: Array.isArray(segment.speakerIds) ? segment.speakerIds.map(String) : [],
+            text: text(segment.text),
+            ...(segment.speed ? { speed: segment.speed } : {}),
+            ...(segment.face ? { face: String(segment.face) } : {}),
+            ...(segment.anim ? { anim: String(segment.anim) } : {}),
+            ...(segment.idleAnim ? { idleAnim: String(segment.idleAnim) } : {}),
+            ...(segment.animLoop !== undefined ? { animLoop: segment.animLoop === true } : {}),
+            ...(segment.animSpeed ? { animSpeed: Number(segment.animSpeed) } : {}),
+            ...(segment.voiceEvent ? { voiceEvent: String(segment.voiceEvent) } : {}),
+            ...(segment.voicePitch ? { voicePitch: Number(segment.voicePitch) } : {}),
+            ...(segment.vfx ? { vfx: String(segment.vfx) } : {}),
+            ...(segment.vfxLoop !== undefined ? { vfxLoop: segment.vfxLoop === true } : {})
+          })) : [],
+          ...(defaultContinue
+            ? { continueLabel: String(defaultContinue.label ?? "Continue"), continueTargetNodeId: String(defaultContinue.targetNodeId ?? "") }
+            : rawNode.continueLabel ? { continueLabel: String(rawNode.continueLabel) } : {}),
+          actions: actions.filter((action) => action !== defaultContinue).map((action, index) => {
+            const decision = action.meowEdit?.decision ?? action.decision;
+            return {
+              label: String(action.label ?? "Continue"),
+              targetNodeId: String(action.targetNodeId ?? ""),
+              ...(decision ? { decision: { id: String(decision.id ?? ""), label: text(decision.label), outcomeId: String(decision.outcomeId ?? ""), outcomeLabel: text(decision.outcomeLabel, String(action.label ?? "Choice " + (index + 1))) } } : {})
+            };
+          })
+        };
+      })
     }
   };
 }

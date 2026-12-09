@@ -115,6 +115,7 @@ export function createStoredZip(entries: ZipEntry[]): Blob {
 export function readStoredZip(bytes: Uint8Array): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>();
   let offset = 0;
+  let totalSize = 0;
   while (offset + 4 <= bytes.length) {
     const signature = new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
     if (signature === 0x02014b50 || signature === 0x06054b50) break;
@@ -134,6 +135,9 @@ export function readStoredZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const dataStart = nameStart + nameLength + extraLength;
     const dataEnd = dataStart + size;
     if (dataEnd > bytes.length) throw new Error("The ZIP package is incomplete.");
+    if (files.size >= 256) throw new Error("The ZIP package contains too many files.");
+    totalSize += size;
+    if (totalSize > 5 * 1024 * 1024) throw new Error("The ZIP package is too large.");
     const name = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
     const data = bytes.slice(dataStart, dataEnd);
     if (expectedCrc !== 0 && crc32(data) !== expectedCrc) {

@@ -21,7 +21,7 @@ function metaKey(setId: string): string {
   return workspaceKey(setId) + ".meta";
 }
 
-function isWorkspace(value: unknown): value is Workspace {
+export function isWorkspace(value: unknown): value is Workspace {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<Workspace>;
   return candidate.schemaVersion === 1
