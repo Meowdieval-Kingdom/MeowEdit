@@ -129,6 +129,7 @@ describe("browser history routing", () => {
   });
 
   it("opens the set record that was clicked after returning to the set dashboard", async () => {
+    setBridgeState({ userId: "history-user", role: "publisher", canPublish: true, canCreateSets: true, canDeleteSets: false, actions: { signOut: vi.fn() } });
     const draft = emptyContentSet("published-set", "Published Set");
     for (const [id, name] of [["mission-a", "First Mission"], ["mission-b", "Second Mission"]]) {
       draft.missions.push({

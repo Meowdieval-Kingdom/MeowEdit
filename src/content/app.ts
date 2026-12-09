@@ -1,6 +1,7 @@
 import "./app.css";
 import {
-  canDeleteSets, canPublish, getBridgeActions, getBridgeFetch, getBridgeUserId
+  canCreateSets, canDeleteSets, canEditSet, canPublish, canPublishForSet, getBridgeActions,
+  getBridgeDisplayName, getBridgeFetch, getBridgeRole, getBridgeUserId
 } from "../bridge-context";
 import {
   createSetRequest, isDraftConflict, publishRequest, saveDraftRequest
@@ -37,6 +38,29 @@ interface SetSummary {
   draftVersion: number;
   publishedPackageId?: string;
   updatedAt?: string;
+  createdBy?: string;
+  createdAt?: string;
+  lastEditedBy?: string;
+  lastEditedAt?: string;
+  lastPublishedBy?: string;
+  lastPublishedAt?: string;
+}
+
+interface RecordAudit {
+  section: string;
+  recordId: string;
+  editedBy?: string;
+  editedAt?: string;
+}
+
+interface SetAudit {
+  createdBy?: string;
+  createdAt?: string;
+  lastEditedBy?: string;
+  lastEditedAt?: string;
+  lastPublishedBy?: string;
+  lastPublishedAt?: string;
+  records?: RecordAudit[];
 }
 
 interface LocalRecord {
@@ -66,6 +90,7 @@ interface AppState {
   dashboardTab: "unsaved" | "unpublished" | "local" | "cloud";
   dirty: boolean;
   baseline: ContentSetDocument | null;
+  audit?: SetAudit;
 }
 
 type DetailSection = "missions" | "quests" | "armies" | "dialogues";
@@ -577,6 +602,22 @@ function entryCount(draft: ContentSetDocument, section: DetailSection): number {
   return draft[section].length;
 }
 
+function formatAuditTime(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+}
+
+function auditLine(summary?: { createdBy?: string; createdAt?: string; lastEditedBy?: string; lastEditedAt?: string; lastPublishedBy?: string; lastPublishedAt?: string; updatedAt?: string } | null): string {
+  if (!summary) return "";
+  const parts: string[] = [];
+  if (summary.lastEditedBy) parts.push("Edited by " + summary.lastEditedBy + (summary.lastEditedAt ? " · " + formatAuditTime(summary.lastEditedAt) : ""));
+  else if (summary.lastPublishedBy) parts.push("Published by " + summary.lastPublishedBy + (summary.lastPublishedAt ? " · " + formatAuditTime(summary.lastPublishedAt) : ""));
+  else if (summary.createdBy) parts.push("Created by " + summary.createdBy + (summary.createdAt ? " · " + formatAuditTime(summary.createdAt) : ""));
+  else if (summary.updatedAt) parts.push("Updated " + formatAuditTime(summary.updatedAt));
+  return parts.join("");
+}
+
 function entryLabel(draft: ContentSetDocument, section: DetailSection, index: number): string {
   const item = draft[section][index] as unknown as Record<string, unknown> | undefined;
   if (!item) return "(missing)";
@@ -772,8 +813,9 @@ async function resetSetFromCloud(container: HTMLElement, state: AppState, setId:
     let draft: ContentSetDocument | null;
     if (published) draft = await fetchPublishedAsDraft(state, setId);
     else {
-      const loaded = await requestJson<{ draft: ContentSetDocument }>(
+      const loaded = await requestJson<{ draft: ContentSetDocument; audit?: SetAudit }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
+      if (loaded.audit) state.audit = loaded.audit;
       draft = normalizeDraft(loaded.draft);
     }
     if (!draft) return false;
@@ -820,19 +862,24 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
         setId, name: record.draft.set.name.default || setId, kind: record.draft.set.kind,
         draftVersion: record.draftVersion, publishedPackageId: record.publishedPackageId
       });
-  const setRow = (summary: SetSummary) =>
-    '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(summary.name || summary.setId) + "</strong></div>" +
+  const setRow = (summary: SetSummary) => {
+    const audit = auditLine(summary);
+    return '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(summary.name || summary.setId) + "</strong>" +
+    (audit ? "<small>" + escapeHtml(audit) + "</small>" : "") + "</div>" +
     '<span class="set-badge">' + (summary.kind === "data" ? "Data" : "Missions") + "</span>" +
     badge(summary) +
     '<button type="button" class="text-button icon-button" data-export-set="' + escapeHtml(summary.setId) +
     '" title="Export set JSON" aria-label="Export ' + escapeHtml(summary.setId) + '">↧</button>' +
-    '<button type="button" class="text-button icon-button" data-rename="' + escapeHtml(summary.setId) +
-    '" title="Rename set" aria-label="Rename ' + escapeHtml(summary.setId) + '">✎</button>' +
+    (canEditSet(summary.setId)
+      ? '<button type="button" class="text-button icon-button" data-rename="' + escapeHtml(summary.setId) +
+        '" title="Rename set" aria-label="Rename ' + escapeHtml(summary.setId) + '">✎</button>'
+      : "") +
     (canDeleteSets()
       ? '<button type="button" class="text-button icon-button danger-text" data-delete="' + escapeHtml(summary.setId) +
         '" title="Delete set" aria-label="Delete ' + escapeHtml(summary.setId) + '">✕</button>'
       : "") +
     '<button type="button" class="button button-outline" data-open="' + escapeHtml(summary.setId) + '">Open</button></div>';
+  };
   const setRows = (list: SetSummary[]) => list.length ? list.map(setRow).join("")
     : '<div class="set-empty">No sets yet.</div>';
   const needsAttention = state.sets.filter(summary => {
@@ -865,8 +912,8 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     return '<div class="set-row"><input type="checkbox" class="row-select" data-unpublished="' + escapeHtml(setId) + '">' +
       '<div class="set-row-main"><strong>' + escapeHtml(summary?.name || setId) + "</strong><small>" +
       unpublishedCount(setId) + " changed record(s) saved but not published</small></div>" +
-      '<button type="button" class="button button-outline" data-open="' + escapeHtml(setId) + '">Open</button>' +
-      '<button type="button" class="button button-primary" data-publish-set="' + escapeHtml(setId) + '">Publish</button></div>';
+    '<button type="button" class="button button-outline" data-open="' + escapeHtml(setId) + '">Open</button>' +
+      (canPublishForSet(setId) ? '<button type="button" class="button button-primary" data-publish-set="' + escapeHtml(setId) + '">Publish</button>' : "") + '</div>';
   }).join("") : '<div class="set-empty">Nothing waiting to publish.</div>';
   const locals = scratchRecords();
   const localRows = locals.length ? locals.map(record =>
@@ -897,7 +944,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>Your dashboard</h1>' +
     "<p>Create content locally, then assign it to a set to upload it.</p></div>" +
-    '<button type="button" class="button button-primary" data-new-set>+ New set</button></div>' +
+    (canCreateSets() ? '<button type="button" class="button button-primary" data-new-set>+ New set</button>' : "") + '</div>' +
     notifications +
     '<section class="set-group"><h2>Create new content</h2><div class="guided-actions">' +
     SECTIONS.map(section => '<button type="button" class="button button-outline" data-create="' + section + '">+ ' +
@@ -1034,6 +1081,11 @@ function buttonData(value?: string): { section: DetailSection; key: string } {
 }
 
 async function createSet(container: HTMLElement, state: AppState): Promise<void> {
+  if (!canCreateSets()) {
+    state.status = "Only publishers and admins can create new sets. Editors can work in Team Missions.";
+    renderBrowser(container, state);
+    return;
+  }
   const id = window.prompt("Content set ID (lowercase letters, numbers, -, _, .):")?.trim().toLowerCase() ?? "";
   if (!id || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)) {
     state.status = "Enter a valid set ID.";
@@ -1339,7 +1391,7 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
       },
       onBack: () => (scratch ? renderBrowser(container, state) : renderSetView(container, state)),
       onPublish: () => publishDraft(state),
-      canPublishEditor: () => state.validation.valid && canPublish(),
+      canPublishEditor: () => state.validation.valid && canPublishForSet(state.setId),
       onAssign: () => { void showAssignDialog(container, state, { section: target.section, key: target.key }); },
       onRecordChange: (section, key, label) => {
         recordEdited(state, { workspace: target.workspace, section: section as DetailSection, key, label });
@@ -1674,8 +1726,9 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
     draft = local.draft;
   } else if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0 || cloudIsNewer) {
     try {
-      const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument }>(
+      const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument; audit?: SetAudit }>(
         "/v1/editor/mission-sets/" + encodeURIComponent(setId));
+      if (loaded.audit) state.audit = loaded.audit;
       repaired = normalizeDraftReporting(loaded.draft) || repaired;
       draft = loaded.draft;
       version = loaded.draftVersion;
@@ -1868,8 +1921,10 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   const issueCount = (entrySection: string, entryIndex: number) =>
     issues.filter(issue => issue.section === entrySection && issue.entryIndex === entryIndex).length;
   const rows = '<div class="set-group"><h3>' + SECTION_LABELS[section] +
-    '<button type="button" class="text-button" data-add-set-item="' + section + '">＋ Add ' +
-    SECTION_LABELS[section] + "</button></h3>" +
+    (canEditSet(state.setId)
+      ? '<button type="button" class="text-button" data-add-set-item="' + section + '">＋ Add ' +
+        SECTION_LABELS[section] + "</button>"
+      : "") + "</h3>" +
     (items.length ? items.map((_, index) => {
       const count = issueCount(section, index);
       const hidden = (items[index] as { hidden?: boolean }).hidden === true;
@@ -1877,9 +1932,19 @@ function renderSetView(container: HTMLElement, state: AppState): void {
         escapeHtml(entryLabel(draft, section, index)) + "</strong></div>" +
         (hidden ? '<span class="set-badge draft" title="Hidden from player list">Hidden</span>' : "") +
         (count ? '<span class="set-badge draft" title="' + count + ' validation issue(s)">⚠ ' + count + "</span>" : "") +
+        (() => {
+          const recordId = (items[index] as { id?: string; sequenceId?: string }).id
+            ?? (items[index] as { sequenceId?: string }).sequenceId ?? "";
+          const recordAudit = state.audit?.records?.find(entry => entry.section === section && entry.recordId === recordId);
+          return recordAudit?.editedBy
+            ? '<small>Edited by ' + escapeHtml(recordAudit.editedBy) + (recordAudit.editedAt ? " · " + escapeHtml(formatAuditTime(recordAudit.editedAt)) : "") + "</small>"
+            : "";
+        })() +
         '<button type="button" class="text-button icon-button" data-export-item="' + section + ":" + index +
         '" title="Export JSON" aria-label="Export ' + escapeHtml(entryLabel(draft, section, index)) + '">↧</button>' +
-        '<button type="button" class="text-button" data-edit="' + section + ":" + index + '">Edit</button></div>';
+        (canEditSet(state.setId)
+          ? '<button type="button" class="text-button" data-edit="' + section + ":" + index + '">Edit</button>'
+          : '<span class="field-hint">Read only</span>') + '</div>';
     }).join("") : '<div class="set-empty">No ' + section + " yet.</div>") + "</div>";
   const validation = issues.length
     ? '<ul class="validation-issue-list">' + issues.slice(0, 8).map(issue => {
@@ -1903,19 +1968,31 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-back-browser>Dashboard</button>' +
     '<span class="version-tag">' + APP_VERSION + '</span>' +
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
-    '<button type="button" class="text-button" data-toggle-set-hidden aria-pressed="' + (draft.set.hidden === true) + '">' + (draft.set.hidden === true ? "Hidden" : "Visible") + '</button>' +
+    (canEditSet(state.setId)
+      ? '<button type="button" class="text-button" data-toggle-set-hidden aria-pressed="' + (draft.set.hidden === true) + '">' + (draft.set.hidden === true ? "Hidden" : "Visible") + '</button>'
+      : "") +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>' +
     escapeHtml(draft.set.name.default || state.setId) + "</h1><p>" +
     draft.missions.length + " missions · " + draft.quests.length + " quests · " +
-    draft.armies.length + " armies · " + draft.dialogues.length + " dialogues</p></div></div>" +
+    draft.armies.length + " armies · " + draft.dialogues.length + " dialogues</p>" +
+    (() => {
+      const summary = state.sets.find(item => item.setId === state.setId);
+      const line = auditLine(state.audit ?? summary);
+      const role = getBridgeRole();
+      const who = getBridgeDisplayName() || getBridgeUserId();
+      const parts: string[] = [];
+      if (line) parts.push("<p>" + escapeHtml(line) + "</p>");
+      if (role) parts.push("<p>Signed in as " + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
+      return parts.join("");
+    })() + "</div></div>" +
     '<div class="guided-actions set-tabs">' + tabs + "</div>" + rows +
     '<section class="content-validation"><h2>Validation</h2>' + validation + "</section>" +
     '<div class="guided-actions">' +
     '<button type="button" class="button button-primary" data-save' + (state.dirty ? "" : " hidden") +
     ' title="Uploads your changes as a private draft for this set">Save draft · ' + changedCount(state) + " changed</button>" +
     '<button type="button" class="button button-outline" data-publish title="Publishes this set to players"' +
-    (canPublish() && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
+    (canPublishForSet(state.setId) && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
     actionButtonRefreshCloud(newCloudDraftAvailable) +
     '<button type="button" class="text-button danger-text" data-discard-all' +
     (state.dirty || state.pending.some(item => item.setId === state.setId) || hasUnsyncedWorkspace(state.setId) ? "" : " disabled") +
@@ -2155,7 +2232,7 @@ async function saveDraft(state: AppState): Promise<string> {
 }
 
 async function publishDraft(state: AppState): Promise<string> {
-  if (!canPublish() || !state.validation.valid) return state.status;
+  if (!canPublishForSet(state.setId) || !state.validation.valid) return state.status;
   const confirmed = window.confirm(
     "Publishing resets tester progress. Saves with a different content hash will be deleted at the Adventure gate. Continue?"
   );

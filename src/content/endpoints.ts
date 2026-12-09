@@ -6,6 +6,10 @@ export const ENDPOINT_SCHEMA_VERSION = 2;
 export interface EditorAccessResponse {
   authorized: boolean;
   canPublish: boolean;
+  canCreateSets?: boolean;
+  canDeleteSets?: boolean;
+  role?: "admin" | "publisher" | "editor";
+  displayName?: string;
   userId: string;
 }
 
@@ -18,6 +22,29 @@ export interface MissionSetSummary {
   publishedPackageId?: string;
   publishedHash?: string;
   canPublish: boolean;
+  createdBy?: string;
+  createdAt?: string;
+  lastEditedBy?: string;
+  lastEditedAt?: string;
+  lastPublishedBy?: string;
+  lastPublishedAt?: string;
+}
+
+export interface RecordAudit {
+  section: string;
+  recordId: string;
+  editedBy?: string;
+  editedAt?: string;
+}
+
+export interface SetAudit {
+  createdBy?: string;
+  createdAt?: string;
+  lastEditedBy?: string;
+  lastEditedAt?: string;
+  lastPublishedBy?: string;
+  lastPublishedAt?: string;
+  records?: RecordAudit[];
 }
 
 export interface MissionSetListResponse {
@@ -28,6 +55,7 @@ export interface MissionSetDraftResponse {
   setId: string;
   draftVersion: number;
   draft: ContentSetDocument;
+  audit?: SetAudit;
 }
 
 export interface CreateSetRequest {

@@ -164,13 +164,19 @@ if (!isBridgeConfigured()) {
       return;
     }
     const access = await response.json().catch(() => null) as {
-      authorized?: boolean; canPublish?: boolean; canDeleteSets?: boolean; userId?: string; error?: string
+      authorized?: boolean; canPublish?: boolean; canCreateSets?: boolean; canDeleteSets?: boolean;
+      role?: string; displayName?: string; userId?: string; error?: string
     } | null;
     if (generation !== authGeneration) return;
     if (!access?.authorized) {
       showGateError(access?.error || "This account is not authorized to open MeowEdit.");
       return;
     }
+    const role = access.role === "admin" || access.role === "publisher" || access.role === "editor"
+      ? access.role
+      : access.canDeleteSets === true ? "admin" as const
+      : access.canPublish === true ? "publisher" as const
+      : "editor" as const;
 
     const actions: BridgeActions = {
       signOut: () => {
@@ -184,8 +190,11 @@ if (!isBridgeConfigured()) {
     };
     setBridgeState({
       userId: access.userId || user.id,
-      canPublish: access.canPublish === true,
-      canDeleteSets: access.canDeleteSets === true,
+      displayName: typeof access.displayName === "string" && access.displayName.trim() ? access.displayName.trim() : null,
+      role,
+      canPublish: access.canPublish === true || role === "admin" || role === "publisher",
+      canCreateSets: access.canCreateSets === true || role === "admin" || role === "publisher",
+      canDeleteSets: access.canDeleteSets === true || role === "admin",
       actions
     });
     setBridgeFetch(async (path, init) => {
