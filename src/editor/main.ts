@@ -2168,7 +2168,7 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
       if (!event.actions.some(item => item.kind === "dialogue"))
         event.actions.push({ kind: "dialogue", sequence, timing: "in-battle" });
       if (!event.actions.some(item => item.kind === "grant-blessings"))
-        event.actions.push({ kind: "grant-blessings", ids: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" });
+        event.actions.push({ kind: "grant-blessings", ids: "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4" });
       if (!event.actions.some(item => item.kind === "restart-battle"))
         event.actions.push({ kind: "restart-battle" });
       saveWorkspace(); render(); return true;

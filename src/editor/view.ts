@@ -1779,7 +1779,7 @@ function renderMissionEventEditor(event: MissionRecord["events"][number], eventI
     if (action.kind === "grant-blessings") {
       return '<div class="mission-event-action-row"><div class="mission-event-action-heading"><strong>Grant blessings</strong>' + remove + '</div>' +
         inputField("Blessing IDs", path("actions." + actionIndex + ".ids"), String(action.ids ?? ""),
-          { placeholder: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]", hint: "Separate multiple blessing IDs with |." }) + '</div>';
+          { placeholder: "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4", hint: "Blessing persistent IDs, separated by |." }) + '</div>';
     }
     if (action.kind === "restart-battle") {
       return '<div class="mission-event-action-row"><div class="mission-event-action-heading"><strong>Retry the battle</strong>' + remove + '</div>' +

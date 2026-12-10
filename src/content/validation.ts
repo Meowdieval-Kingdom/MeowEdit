@@ -695,11 +695,16 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           continue;
         }
         // Array forms are already resolved by the NamedRef walk; only the pipe-delimited string form needs this.
-        if (typeof rawIds === "string") for (const id of ids)
-          if (!allowed.has(id))
-            missingReference(issues, idsPath,
-              'Action "grant-blessings" grants unknown blessing "' + id + '".',
-              "Choose blessings or curses from the game catalog.", "missions", missionIndex);
+        // Canonical grant-blessings references are blessing persistent IDs (32 hex), not asset names.
+        if (typeof rawIds === "string") {
+          const persistentBlessings = new Set([...(capabilities.ids?.blessings ?? []), ...(capabilities.ids?.curses ?? [])]
+            .filter(id => /^[0-9a-f]{32}$/.test(id)));
+          for (const id of ids)
+            if (!persistentBlessings.has(id))
+              missingReference(issues, idsPath,
+                'Action "grant-blessings" grants unknown blessing "' + id + '".',
+                "Use a blessing persistent ID (32 hex characters) from the game catalog.", "missions", missionIndex);
+        }
       }
     });
   });

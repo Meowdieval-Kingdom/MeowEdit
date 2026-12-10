@@ -30,7 +30,7 @@ describe("cleanup regressions", () => {
       conditions: [], oneShot: "per-run",
       actions: [
         { kind: "dialogue", sequence: "test-dialogue", timing: "in-battle" },
-        { kind: "grant-blessings", ids: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" },
+        { kind: "grant-blessings", ids: "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4" },
         { kind: "restart-battle" }
       ]
     }];
@@ -43,7 +43,7 @@ describe("cleanup regressions", () => {
       { key: "sequence", value: "test-dialogue" }, { key: "timing", value: "in-battle" }
     ]);
     expect(event.actions[1].parameters).toEqual([
-      { key: "ids", value: "Blessing - Bulwark [Keyword]|Blessing - Sharpened Claws [Keyword]" }
+      { key: "ids", value: "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4" }
     ]);
   });
 

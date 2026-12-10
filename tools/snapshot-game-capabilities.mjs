@@ -73,6 +73,10 @@ function idList(entries) {
   return (entries ?? []).map(entry => typeof entry === "string" ? entry : entry?.id)
     .filter(id => typeof id === "string" && id.length > 0);
 }
+function persistentIds(entries) {
+  return (entries ?? []).map(entry => entry?.mechanics?.persistentId ?? entry?.mechanics?.assetData?.persistentid)
+    .filter(id => typeof id === "string" && /^[0-9a-f]{32}$/.test(id));
+}
 function sortedIds(values) {
   return [...new Set(values)].sort((left, right) => left.localeCompare(right));
 }
@@ -85,8 +89,8 @@ const ids = {
     ...catalog.units.flatMap(unit => (unit.levels ?? []).map(level => level.id)),
     ...idList(roster.units)
   ]),
-  blessings: sortedIds(idList(catalog.blessings)),
-  curses: sortedIds(idList(catalog.curses)),
+  blessings: sortedIds([...idList(catalog.blessings), ...persistentIds(catalog.blessings)]),
+  curses: sortedIds([...idList(catalog.curses), ...persistentIds(catalog.curses)]),
   spells: sortedIds(idList(catalog.spells)),
   factions: sortedIds(idList(catalog.factions))
 };

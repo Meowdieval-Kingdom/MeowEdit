@@ -383,8 +383,11 @@ export function validateMission(
           || !["in-battle", "map", "round-summary", "immediate"].includes(action.timing))
           issues.push({ level: "error", message: label + "dialogue timing is not supported." });
       } else if (action.kind === "grant-blessings") {
-        if (typeof action.ids !== "string" || !action.ids.split("|").filter(Boolean).length)
+        const ids = typeof action.ids === "string" ? action.ids.split("|").map(id => id.trim()).filter(Boolean) : [];
+        if (!ids.length)
           issues.push({ level: "error", message: label + "grant-blessings needs at least one blessing ID." });
+        else if (ids.some(id => !/^[0-9a-f]{32}$/.test(id)))
+          issues.push({ level: "error", message: label + "grant-blessings IDs must be blessing persistent IDs (32 hex characters), separated by |." });
       } else if (!findAction(action.kind)) {
         // Registered actions round-trip through parameters unchanged; only warn
         // about genuinely unknown kinds that the runtime would not understand.
