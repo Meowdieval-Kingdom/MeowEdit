@@ -156,8 +156,16 @@ function emptyOption(options: Array<[string, string]>, value: string): Array<[st
     : options;
 }
 
+function sortedUnits(roster: UnitRoster): UnitRoster["units"] {
+  return [...roster.units].sort((a, b) =>
+    a.displayName.localeCompare(b.displayName)
+    || ((a.level ?? 1) - (b.level ?? 1))
+    || a.faction.localeCompare(b.faction)
+    || a.id.localeCompare(b.id));
+}
+
 function unitOptions(roster: UnitRoster): Array<[string, string]> {
-  return roster.units.map(unit => [
+  return sortedUnits(roster).map(unit => [
     unit.id,
     unit.displayName + (unit.level ? " · Level " + unit.level : "") + " · " + unit.faction
   ]);
@@ -1759,7 +1767,10 @@ function renderMissionEventEditor(event: MissionRecord["events"][number], eventI
     renderMissionEventConditions(event, eventIndex, workspace, catalog) +
     '<section class="mission-event-actions"><div class="mission-event-section-heading"><h4>Actions</h4>' +
     (!hasReplaceAction ? actionButton("mission-add-event-action", "＋ Replace player army", "text-button related-create", eventIdAttribute) +
-      actionButton("mission-add-second-chance", "＋ Second chance (dialogue + boost + retry)", "text-button related-create", eventIdAttribute) : "") + '</div>' +
+      actionButton("mission-add-second-chance", "＋ Second chance (dialogue + boost + retry)", "text-button related-create", eventIdAttribute) : "") +
+    actionButton("mission-add-event-action-kind", "＋ Dialogue", "text-button related-create", eventIdAttribute + ' data-kind="dialogue"') +
+    actionButton("mission-add-event-action-kind", "＋ Grant blessings", "text-button related-create", eventIdAttribute + ' data-kind="grant-blessings"') +
+    actionButton("mission-add-event-action-kind", "＋ Retry battle", "text-button related-create", eventIdAttribute + ' data-kind="restart-battle"') + '</div>' +
     (actionRows || '<p class="mission-event-empty-action">Add an action to this event.</p>') + '</section>' + idField + '</section>';
 }
 
@@ -2183,6 +2194,7 @@ function renderMissionEditor(
   return '<main class="workspace-main mission-editor guided-editor' + (guidedContextUnmuted ? ' guided-context-unmuted' : '') + (focusedNodeStep ? ' mission-node-focus-mode' : '') + ((stepName === "Shop pools" || stepName === "Shop unlocks") ? ' mission-shop-focus-mode' : '') + '">' + heading + (focusedNodeStep ? '' : progress) +
     '<section class="mission-guided-screen" aria-labelledby="mission-step-title"><div class="mission-guided-step-heading"><span>Step ' + (step + 1) + ' of ' + steps.length + ' · Mission</span><h1 id="mission-step-title">' + stepName + '</h1></div>' +
     screen + '</section>' +
+    eventEditors +
     renderWorkflowFooter(steps, step, "Mission ready · export when you are ready", missionConfiguredSteps(mission, steps), focusedNodeStep) +
     '</main>';
 }
@@ -2192,7 +2204,7 @@ function questMapNarratorField(quest: AdventureQuestDefinition, roster: UnitRost
   const options: Array<[string, string]> = [
     ["", "Use dialogue speaker"], ["none", "No unit on node"]
   ];
-  for (const unit of roster.units) options.push([unit.id, unit.displayName]);
+  for (const unit of sortedUnits(roster)) options.push([unit.id, unit.displayName]);
   if (current && current !== "none" && !options.some(([value]) => value === current)) options.push([current, current]);
   return selectField("Node narrator unit (optional)", "definition.mapNarratorUnitId", current, options,
     "Empty uses the dialogue speaker; \"none\" shows no miniature on the quest node.", true);
@@ -2255,7 +2267,7 @@ function renderGuidedQuestEditor(
       unitPicker("Dialogue speaker (optional)", "definition.speakerUnitId", quest.speakerUnitId, roster, "Used for authored dialogue portraits and as the default node narrator.") +
       speakerNameField("Speaker name", "definition.speakerName", quest.speakerName, quest.speakerUnitId, roster) +
       questMapNarratorField(quest, roster) +
-      '</div><details class="performance-details"><summary>Generated dialogue performance</summary>' +
+      '</div><details class="performance-details"><summary>Speaker Parameters</summary>' +
       speedControls("definition.speakerSpeed", quest.speakerSpeed) +
       selectField("Face", "definition.speakerFace", quest.speakerFace ?? "",
         [["", "Inherit"], ...FACE_MOODS.map(mood => [mood, mood] as [string, string])], "", true) +

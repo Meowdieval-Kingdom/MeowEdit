@@ -409,6 +409,22 @@ function render(): void {
   const currentRenderVersion = ++renderVersion;
   (activeDialogueGraph as unknown as { clear?: () => void } | null)?.clear?.();
   activeDialogueGraph = null;
+  // Preserve folded sections and an open event dialog across this re-render,
+  // so changing a dropdown inside them does not collapse/close them.
+  const openDetailKeys = new Set<string>();
+  {
+    const counts = new Map<string, number>();
+    root!.querySelectorAll<HTMLDetailsElement>("details").forEach(detail => {
+      const summary = detail.querySelector(":scope > summary")?.textContent?.trim() ?? "";
+      const occurrence = counts.get(summary) ?? 0;
+      counts.set(summary, occurrence + 1);
+      if (detail.open && detail.id) openDetailKeys.add("id:" + detail.id);
+      else if (detail.open) openDetailKeys.add("summary:" + summary + "#" + occurrence);
+    });
+  }
+  const openEventDialogId = document.querySelector<HTMLDialogElement>("#mission-event-dialog")?.open
+    ? document.querySelector<HTMLElement>("#mission-event-editor-host [data-mission-event]")?.getAttribute("data-mission-event") ?? null
+    : null;
   const issues = validateWorkspace(workspace, armyCatalog);
   const returnContext = relatedReturnContexts.current();
   setScratchMode(isScratch());
@@ -476,6 +492,16 @@ function render(): void {
     const picker = document.querySelector<HTMLInputElement>("#transfer-file");
     if (picker) picker.value = "";
   });
+  if (openDetailKeys.size) {
+    const counts = new Map<string, number>();
+    root!.querySelectorAll<HTMLDetailsElement>("details").forEach(detail => {
+      const summary = detail.querySelector(":scope > summary")?.textContent?.trim() ?? "";
+      const occurrence = counts.get(summary) ?? 0;
+      counts.set(summary, occurrence + 1);
+      if (openDetailKeys.has("id:" + detail.id) || openDetailKeys.has("summary:" + summary + "#" + occurrence)) detail.open = true;
+    });
+  }
+  if (openEventDialogId) openMissionEventDialog(openEventDialogId);
   if (editorMode === "guided") {
     window.requestAnimationFrame(() => {
       if (currentRenderVersion !== renderVersion || editorMode !== "guided") return;
@@ -853,7 +879,9 @@ function openMissionEventDialog(eventId: string): void {
   const host = document.querySelector<HTMLElement>("#mission-event-editor-host");
   const dialog = document.querySelector<HTMLDialogElement>("#mission-event-dialog");
   if (!source || !host || !dialog) return;
-  host.replaceChildren(source.cloneNode(true));
+  const clone = source.cloneNode(true) as HTMLElement;
+  clone.removeAttribute("hidden");
+  host.replaceChildren(clone);
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
 }
@@ -872,6 +900,7 @@ function addMissionEvent(): void {
   selectedMissionEventId = event.id;
   saveWorkspace();
   render();
+  openMissionEventDialog(event.id);
 }
 
 function addMission(): void {
@@ -2076,6 +2105,18 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
       const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
       if (!event || event.actions.some(item => item.kind === "replace-player-army")) return true;
       event.actions.push({ kind: "replace-player-army", armyId: "" });
+      saveWorkspace(); render(); return true;
+    }
+    case "mission-add-event-action-kind": {
+      const event = currentMission()?.events.find(item => item.id === (button.dataset.eventId ?? selectedMissionEventId));
+      const kind = button.dataset.kind ?? "";
+      if (!event || !["dialogue", "grant-blessings", "restart-battle"].includes(kind)) return true;
+      if (kind === "dialogue")
+        event.actions.push({ kind, sequence: workspace.dialogues[0]?.sequence.sequenceId ?? "", timing: "in-battle" });
+      else if (kind === "grant-blessings")
+        event.actions.push({ kind, ids: "" });
+      else
+        event.actions.push({ kind });
       saveWorkspace(); render(); return true;
     }
     case "mission-add-second-chance": {
