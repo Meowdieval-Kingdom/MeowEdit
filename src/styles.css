@@ -1878,6 +1878,7 @@ body { color: var(--ink); background: var(--canvas); }
 .mission-route-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
 .mission-route-layer marker path { fill: #929b84; }
 .mission-route-line { fill: none; stroke: #93a287; stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
+.mission-route-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
 .mission-route-line:hover, .mission-route-line.is-selected { stroke: #566d4b; stroke-width: 5; }
 .mission-route-line.is-one-way { stroke: #8a7953; stroke-dasharray: 5 4; }
 .mission-route-distance { fill: #555f4b; stroke: #f4f4ef; stroke-width: 4px; paint-order: stroke; font: 700 8px/1 "Segoe UI", system-ui, sans-serif; text-anchor: middle; opacity: .55; pointer-events: none; }
@@ -1887,8 +1888,8 @@ body { color: var(--ink); background: var(--canvas); }
 .mission-node { position: absolute; z-index: 2; width: 68px; height: 68px; transform: translate(-50%, -50%); }
 .mission-node-select { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0; color: #4b5147; text-align: center; background: rgba(255, 254, 250, .55); border: 2px solid rgba(255, 255, 255, .95); border-radius: 50%; box-shadow: 0 2px 9px #22291b1c, inset 0 0 0 1px #cdd4c6; cursor: grab; }
 .mission-node-select:active { cursor: grabbing; }
-.mission-node-select strong { position: absolute; top: 72px; left: 50%; width: 130px; overflow: hidden; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); }
-.mission-node-select small { position: absolute; top: 87px; left: 50%; width: 130px; overflow: hidden; color: #858a80; font-size: 9px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); }
+.mission-node-select strong { position: absolute; top: 72px; left: 50%; width: 112px; overflow: hidden; padding: 0 3px; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); background: rgba(244,242,236,.88); border-radius: 3px; }
+.mission-node-select small { position: absolute; top: 87px; left: 50%; width: 112px; overflow: hidden; padding: 0 3px; color: #858a80; font-size: 9px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); background: rgba(244,242,236,.88); border-radius: 3px; }
 .mission-node-symbol { display: grid; place-items: center; width: 21px; height: 21px; color: #647453; font-size: 11px; background: #eef1e9; border-radius: 50%; }
 .mission-node-start .mission-node-symbol, .mission-node-boss .mission-node-symbol { color: #72583c; background: #f4eee4; }
 .mission-node-reward .mission-node-symbol { color: #92703e; background: #f7f0e1; }
@@ -1896,7 +1897,7 @@ body { color: var(--ink); background: var(--canvas); }
 .mission-node-shop .mission-node-symbol { color: #7b5f72; background: #f4eef3; }
 .mission-node.is-selected .mission-node-select { border-color: #738663; box-shadow: 0 0 0 2px #bdc9b2, 0 5px 12px #22291b15; }
 .mission-node.is-route-source .mission-node-output { background: #637d51; box-shadow: 0 0 0 4px #dce5d5; transform: scale(1.15); }
-.mission-node-port { position: absolute; z-index: 4; top: 50%; width: 12px; height: 12px; padding: 0; background: #fffefa; border: 2px solid #758864; border-radius: 50%; box-shadow: 0 0 0 2px #fffefa; opacity: .3; transform: translateY(-50%); cursor: crosshair; transition: opacity 120ms ease; }
+.mission-node-port { position: absolute; z-index: 4; top: 50%; width: 12px; height: 12px; padding: 0; background: #fffefa; border: 2px solid #758864; border-radius: 50%; box-shadow: 0 0 0 2px #fffefa; opacity: .55; transform: translateY(-50%); cursor: crosshair; transition: opacity 120ms ease; }
 .mission-node:hover .mission-node-port, .mission-node:focus-within .mission-node-port, .mission-node.is-route-source .mission-node-port { opacity: 1; }
 .mission-node-input { left: -7px; }
 .mission-node-output { right: -7px; background: #758864; }

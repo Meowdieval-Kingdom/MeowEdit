@@ -305,6 +305,34 @@ describe("editor rendering", () => {
     expect(visibleTriggerCount(focusedOverview)).toBe(1);
   });
 
+  it("places disconnected node ports on the edges and widens route hit areas", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = workspace.missions[0].key;
+    const mission = workspace.missions[0];
+    const floor = mission.floors[0];
+    floor.nodes.push({
+      id: "quest-new", label: "Quest 9", kind: "Quest" as const, x: 5, y: 0,
+      armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines" as const,
+      rewardAmount: 0, rewardContentId: "", shopOfferMode: "generated" as const, shopOffers: []
+    });
+    const routeId = floor.routes[0]?.id ?? null;
+    const view = { selectedFloorId: floor.id, selectedNodeId: floor.nodes[0].id, interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: routeId };
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
+    const root = dom(html);
+    const input = root.querySelector('[data-mission-port="input"][data-node-id="quest-new"]') as HTMLElement;
+    const output = root.querySelector('[data-mission-port="output"][data-node-id="quest-new"]') as HTMLElement;
+    expect(input).not.toBeNull();
+    expect(output).not.toBeNull();
+    expect(input.getAttribute("style")).not.toContain("left:50%");
+    expect(output.getAttribute("style")).not.toContain("left:50%");
+    expect(input.getAttribute("style")).not.toBe(output.getAttribute("style"));
+    if (routeId) {
+      expect(root.querySelector(".mission-route-hit")).not.toBeNull();
+      expect(root.querySelector(".mission-route-remove-float")).not.toBeNull();
+    }
+  });
+
   it("summarizes a battle-lost second-chance event from action parameters", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "mission";

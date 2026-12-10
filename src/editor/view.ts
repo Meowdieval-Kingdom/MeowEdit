@@ -13,8 +13,6 @@ import type {
   ArmyUnitPlacement,
   MissionFloor,
   MissionRecord,
-  MissionNode,
-  MissionRoute,
   MissionFloorMode,
   MissionShopOfferKind,
   AdventureNodeKind,
@@ -1891,7 +1889,7 @@ function renderMissionEditor(
       const distanceText = String(mapSteps);
       const labelX = (x1 + x2) / 2;
       const labelY = (y1 + y2) / 2 - 5;
-      return '<g class="mission-route-group"><path class="mission-route-line' + (route.oneWay ? " is-one-way" : "") + (viewState.selectedRouteId === route.id ? " is-selected" : "") + '" data-mission-route-id="' + escapeHtml(route.id) + '" role="button" tabindex="0" aria-label="Connection: ' + escapeHtml(fromName + (route.oneWay ? " to " : " with ") + toName + "; map distance " + distanceText + (mapSteps === 1 ? " step" : " steps")) + '" d="M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2 + '"' + (route.oneWay ? ' marker-end="url(#mission-arrow)"' : "") + '/><text class="mission-route-distance" x="' + labelX + '" y="' + labelY + '" aria-hidden="true">' + distanceText + '</text></g>';
+      return '<g class="mission-route-group" data-mission-route-id="' + escapeHtml(route.id) + '"><path class="mission-route-hit" d="M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2 + '"/><path class="mission-route-line' + (route.oneWay ? " is-one-way" : "") + (viewState.selectedRouteId === route.id ? " is-selected" : "") + '" data-mission-route-id="' + escapeHtml(route.id) + '" role="button" tabindex="0" aria-label="Connection: ' + escapeHtml(fromName + (route.oneWay ? " to " : " with ") + toName + "; map distance " + distanceText + (mapSteps === 1 ? " step" : " steps")) + '" d="M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2 + '"' + (route.oneWay ? ' marker-end="url(#mission-arrow)"' : "") + '/><text class="mission-route-distance" x="' + labelX + '" y="' + labelY + '" aria-hidden="true">' + distanceText + '</text></g>';
     }).join("");
     const selectedRoute = floor.routes.find(route => route.id === viewState.selectedRouteId);
     const selectedRouteFrom = selectedRoute && floor.nodes.find(node => node.id === selectedRoute.fromNodeId);
@@ -1905,23 +1903,37 @@ function renderMissionEditor(
     const pendingX = pendingNode ? offsetX + pendingNode.x * snap + 62 : 0;
     const pendingY = pendingNode ? offsetY + pendingNode.y * snap : 0;
     const pendingLine = '<line class="mission-route-draft" x1="' + pendingX + '" y1="' + pendingY + '" x2="' + pendingX + '" y2="' + pendingY + '"' + (pendingNode ? "" : " hidden") + '/>';
-    const portPosition = (node: MissionNode, route?: MissionRoute): string => {
-      if (!route) return "left:50%;top:50%;right:auto;";
-      const otherId = route.fromNodeId === node.id ? route.toNodeId : route.fromNodeId;
-      const other = floor.nodes.find(candidate => candidate.id === otherId);
-      if (!other) return "left:50%;top:50%;right:auto;";
-      const dx = other.x - node.x;
-      const dy = other.y - node.y;
+    const portStyle = (dx: number, dy: number, perpendicular = 0): string => {
       const distance = Math.hypot(dx, dy) || 1;
-      return "left:" + (34 + dx / distance * 34) + "px;top:" + (34 + dy / distance * 34) + "px;right:auto;transform:translate(-50%,-50%);";
+      const ux = dx / distance;
+      const uy = dy / distance;
+      return "left:" + (34 + ux * 34 - uy * perpendicular) + "px;top:" + (34 + uy * 34 + ux * perpendicular) + "px;right:auto;transform:translate(-50%,-50%);";
     };
     const nodes = floor.nodes.map(node => {
       const nodeRoutes = floor.routes.filter(route => route.fromNodeId === node.id || route.toNodeId === node.id);
-      const outputStyle = portPosition(node, nodeRoutes[0]);
-      const inputStyle = portPosition(node, nodeRoutes[1] ?? nodeRoutes[0]);
+      const outgoing = nodeRoutes.find(route => route.fromNodeId === node.id);
+      const incoming = nodeRoutes.find(route => route.toNodeId === node.id);
+      const directionTo = (otherId: string): { x: number; y: number } => {
+        const other = floor.nodes.find(candidate => candidate.id === otherId);
+        return other ? { x: other.x - node.x, y: other.y - node.y } : { x: 1, y: 0 };
+      };
+      let outDir = { x: 1, y: 0 };
+      let inDir = { x: -1, y: 0 };
+      if (outgoing) {
+        outDir = directionTo(outgoing.toNodeId);
+        inDir = incoming ? directionTo(incoming.fromNodeId) : { x: -outDir.x, y: -outDir.y };
+      } else if (incoming) {
+        inDir = directionTo(incoming.fromNodeId);
+        outDir = { x: -inDir.x, y: -inDir.y };
+      }
+      const outLen = Math.hypot(outDir.x, outDir.y) || 1;
+      const inLen = Math.hypot(inDir.x, inDir.y) || 1;
+      const sameDirection = Math.abs(outDir.x / outLen - inDir.x / inLen) < 0.01 && Math.abs(outDir.y / outLen - inDir.y / inLen) < 0.01;
+      const outputStyle = portStyle(outDir.x, outDir.y);
+      const inputStyle = portStyle(inDir.x, inDir.y, sameDirection ? 13 : 0);
       return '<div draggable="true" class="mission-node mission-node-' + node.kind.toLowerCase() + (selectedNode?.id === node.id ? " is-selected" : "") + (viewState.pendingPlugFromId === node.id ? " is-route-source" : "") + '" data-mission-node data-node-id="' + escapeHtml(node.id) + '" style="left:' + (offsetX + node.x * snap) + 'px;top:' + (offsetY + node.y * snap) + 'px">' +
       '<button type="button" class="mission-node-port mission-node-input" style="' + inputStyle + '" data-mission-port="input" data-node-id="' + escapeHtml(node.id) + '" aria-label="Connect into ' + escapeHtml(node.label) + '" title="Drop a connection here"></button>' +
-      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + node.label + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[node.kind] + '</span><strong>' + escapeHtml(node.label) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
+      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + node.label + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(node.label) + '">' + escapeHtml(node.label) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
       '<button type="button" class="mission-node-port mission-node-output" style="' + outputStyle + '" data-mission-port="output" data-node-id="' + escapeHtml(node.id) + '" aria-label="Drag from ' + escapeHtml(node.label) + ' to connect" title="Drag to another node’s input plug"></button></div>';
     }).join("");
     const addMenu = '<div class="mission-node-menu"' + (viewState.addMenuOpen ? '' : ' hidden') + ' aria-label="Choose node type">' + kindNames.map(kind => {

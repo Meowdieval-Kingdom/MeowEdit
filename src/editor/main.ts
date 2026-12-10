@@ -288,6 +288,8 @@ let missionInteractionMode: "select" | "add" = "select";
 let missionNodeKindDraft: MissionNodeKind = "Battle";
 let missionAddMenuOpen = false;
 let pendingMissionPlugFromId: string | null = null;
+let missionPlugDownX = 0;
+let missionPlugDownY = 0;
 let selectedMissionRouteId: string | null = null;
 const relatedReturnContexts = new EditorNavigationHistory();
 relatedReturnContexts.restore(initialEditorSession.relatedReturnContexts);
@@ -2870,7 +2872,12 @@ root.addEventListener("click", event => {
     return;
   }
   const canvas = target.closest<HTMLElement>("[data-mission-canvas]");
-  if (!canvas || missionInteractionMode !== "add") return;
+  if (!canvas) return;
+  if (missionInteractionMode !== "add") {
+    // Clicking empty map space deselects a route (and its delete button).
+    if (selectedMissionRouteId) { selectedMissionRouteId = null; render(); }
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   const snap = Number(canvas.dataset.snap ?? 120);
   const x = Math.round((event.clientX - rect.left - Number(canvas.dataset.offsetX ?? 0)) / snap);
@@ -2889,7 +2896,8 @@ root.addEventListener("pointerdown", event => {
   if (!port || missionInteractionMode === "add") return;
   pendingMissionPlugFromId = port.dataset.nodeId ?? null;
   if (!pendingMissionPlugFromId) return;
-  selectedMissionRouteId = null;
+  missionPlugDownX = event.clientX;
+  missionPlugDownY = event.clientY;
   port.closest<HTMLElement>("[data-mission-node]")?.classList.add("is-route-source");
   event.preventDefault();
   updateMissionPlugDraft(event.clientX, event.clientY);
@@ -2915,7 +2923,11 @@ root.addEventListener("pointermove", event => {
       }
     }
   }
-  if (pendingMissionPlugFromId) updateMissionPlugDraft(event.clientX, event.clientY);
+  if (pendingMissionPlugFromId) {
+    // Only a real drag (not a plain click on the plug) drops any route selection.
+    if (Math.hypot(event.clientX - missionPlugDownX, event.clientY - missionPlugDownY) > 6) selectedMissionRouteId = null;
+    updateMissionPlugDraft(event.clientX, event.clientY);
+  }
 });
 
 document.addEventListener("pointerup", event => {
@@ -2941,7 +2953,9 @@ document.addEventListener("pointerup", event => {
   clearMissionPlugDraft();
   if (!toNodeId) return;
   if (fromNodeId === toNodeId) {
-    showToast("Drop the plug on a different node.", "warning");
+    // A plain click on the plug (no drag) is a silent cancel, not an error.
+    if (Math.hypot(event.clientX - missionPlugDownX, event.clientY - missionPlugDownY) > 6)
+      showToast("Drop the plug on a different node.", "warning");
     return;
   }
   connectMissionPlugs(fromNodeId, toNodeId);
@@ -2949,7 +2963,15 @@ document.addEventListener("pointerup", event => {
 
 root.addEventListener("keydown", event => {
   const target = event.target;
-  if (!(target instanceof Element) || !target.matches("[data-mission-route-id]") || !["Enter", " "].includes(event.key)) return;
+  if (!(target instanceof Element)) return;
+  if (event.key === "Escape" && (selectedMissionRouteId || pendingMissionPlugFromId)) {
+    selectedMissionRouteId = null;
+    pendingMissionPlugFromId = null;
+    clearMissionPlugDraft();
+    render();
+    return;
+  }
+  if (!target.matches("[data-mission-route-id]") || !["Enter", " "].includes(event.key)) return;
   event.preventDefault();
   selectedMissionRouteId = target.getAttribute("data-mission-route-id");
   render();
