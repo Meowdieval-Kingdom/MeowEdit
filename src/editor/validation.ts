@@ -18,7 +18,7 @@ export interface ValidationIssue {
   target?: string;
 }
 
-const ALLOWED_OBJECTIVES = ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount"];
+const ALLOWED_OBJECTIVES = ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount", "ReachNode"];
 const ALLOWED_SOURCES = ["QuestGiver", "Letter", "Item"];
 const ALLOWED_REWARDS = ["Sardines", "ExtraLife", "Blessing"];
 const MISSION_SHOP_KINDS: MissionShopOfferKind[] = ["Unit", "Blessing", "Research", "SpellUnlock"];
@@ -164,6 +164,10 @@ export function validateQuest(
   if (quest.objectiveKind !== "Timer" && !nonEmpty(quest.targetNodeKind)) {
     issues.push({ level: "error", message: "Choose the target node type." });
   }
+  if (quest.objectiveKind === "ReachNode" && nonEmpty(quest.targetNodeKind)
+    && !["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"].includes(quest.targetNodeKind)) {
+    issues.push({ level: "error", message: "Reach-a-node needs a real target node type." });
+  }
   if (quest.objectiveKind === "Battle") {
     const targets = record.extension.battleTargets ?? [];
     if (targets.length === 0) issues.push({ level: "error", message: "Add at least one battle target." });
@@ -274,7 +278,7 @@ export function validateWorkspace(workspace: Workspace, catalog: ArmyCatalog = {
   return issues;
 }
 
-const MISSION_NODE_KINDS = new Set(["Start", "Battle", "Reward", "Boss", "Quest", "Shop"]);
+const MISSION_NODE_KINDS = new Set(["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"]);
 const MISSION_REWARD_KINDS = new Set(["Sardines", "ExtraLife", "Blessing", "UnitUnlock", "ShopLevelUnlock", "SpellUnlock", "UnitReward"]);
 // Use the canonical registry vocabulary instead of a stale local whitelist; the
 // runtime and publisher accept every trigger listed there (for example battle-won).
@@ -478,9 +482,9 @@ function validateMissionFloor(
   const starts = floor.nodes.filter(node => node.kind === "Start");
   const bosses = floor.nodes.filter(node => node.kind === "Boss");
   if (starts.length !== 1) issues.push({ level: "error", message: prefix + "an authored board needs exactly one Start node." });
-  if (bosses.length !== 1) issues.push({ level: "error", message: prefix + "an authored board needs exactly one Boss node." });
-  if (floor.nodes.filter(node => node.kind === "Battle").length < 2) {
-    issues.push({ level: "error", message: prefix + "an authored board needs at least two Battle nodes." });
+  if (bosses.length > 1) issues.push({ level: "error", message: prefix + "an authored board supports at most one Boss node." });
+  if (floor.nodes.filter(node => node.kind === "End").length > 1) {
+    issues.push({ level: "error", message: prefix + "an authored board supports at most one End node." });
   }
 
   const occupiedPositions = floor.nodes.map(node => node.x + ":" + node.y);

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "source": "MeowEdit Content Contract, sections 6 and 7 (canonical vocabularies)",
   "triggers": [
     "mission-start",
@@ -90,8 +90,8 @@
     }
   ],
   "enums": {
-    "nodeKind": ["Start", "Battle", "Reward", "Boss", "Quest", "Shop"],
-    "objectiveKind": ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount"],
+    "nodeKind": ["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"],
+    "objectiveKind": ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount", "ReachNode"],
     "shopPoolKind": ["Unit", "Blessing", "Research", "SpellUnlock"],
     "floorMode": ["authored", "random", "mixed"],
     "rewardKind": ["Sardines", "ExtraLife", "Blessing", "UnitUnlock", "ShopLevelUnlock", "UnitReward", "SpellUnlock"],

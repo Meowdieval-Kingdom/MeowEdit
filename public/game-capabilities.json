@@ -4,7 +4,7 @@
   "schemaVersions": [
     2
   ],
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "triggers": [
     "mission-start",
     "floor-entered",
@@ -183,7 +183,8 @@
         "Reward",
         "Boss",
         "Quest",
-        "Shop"
+        "Shop",
+        "End"
       ],
       "required": true
     },
@@ -211,7 +212,8 @@
       "Reward",
       "Boss",
       "Quest",
-      "Shop"
+      "Shop",
+      "End"
     ],
     "objectiveKind": [
       "Escort",
@@ -219,7 +221,8 @@
       "Battle",
       "ClearFloor",
       "Timer",
-      "KillCount"
+      "KillCount",
+      "ReachNode"
     ],
     "shopPoolKind": [
       "Unit",

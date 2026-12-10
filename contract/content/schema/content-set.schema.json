@@ -16,8 +16,8 @@
   },
   "$defs": {
     "enums": {
-      "nodeKind": { "type": "string", "enum": ["Start", "Battle", "Reward", "Boss", "Quest", "Shop"] },
-      "objectiveKind": { "type": "string", "enum": ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount"] },
+      "nodeKind": { "type": "string", "enum": ["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"] },
+      "objectiveKind": { "type": "string", "enum": ["Escort", "Fetch", "Battle", "ClearFloor", "Timer", "KillCount", "ReachNode"] },
       "shopPoolKind": { "type": "string", "enum": ["Unit", "Blessing", "Research", "SpellUnlock"] },
       "floorMode": { "type": "string", "enum": ["authored", "random", "mixed"] },
       "rewardKind": { "type": "string", "enum": ["Sardines", "ExtraLife", "Blessing", "UnitUnlock", "ShopLevelUnlock", "UnitReward", "SpellUnlock"] },

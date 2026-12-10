@@ -40,16 +40,17 @@ export function addMissionNode(floor: MissionFloor, kind: AdventureNodeKind, x: 
   if (floor.mode === "random") return { ok: false, message: "Random floors do not contain authored nodes." };
   if (kind === "Start" && floor.nodes.some(node => node.kind === "Start")) return { ok: false, message: "This floor already has a Start node." };
   if (kind === "Boss" && floor.nodes.some(node => node.kind === "Boss")) return { ok: false, message: "This floor already has a Boss node." };
+  if (kind === "End" && floor.nodes.some(node => node.kind === "End")) return { ok: false, message: "This floor already has an End node." };
   if (kind === "Start") { x = 0; y = 0; }
   if (floor.nodes.some(node => node.x === x && node.y === y)) {
     return { ok: false, message: kind === "Start" ? "Move the node at (0, 0) first; Start must use that position." : "That map coordinate is occupied." };
   }
   const number = floor.nodes.filter(node => node.kind === kind).length + 1;
   const ids = floor.nodes.map(node => node.id);
-  const id = kind === "Start" ? "start" : kind === "Boss" ? "f" + floor.number + "-boss" : uniqueNodeId(kind.toLowerCase() + "-" + number, ids, kind.toLowerCase());
+  const id = kind === "Start" ? "start" : kind === "Boss" ? "f" + floor.number + "-boss" : kind === "End" ? "f" + floor.number + "-end" : uniqueNodeId(kind.toLowerCase() + "-" + number, ids, kind.toLowerCase());
   const node: MissionNode = {
     id,
-    label: kind === "Start" ? "Start" : kind === "Boss" ? "Boss" : kind === "Quest" ? "Use Quest Name" : kind + " " + number,
+    label: kind === "Start" ? "Start" : kind === "Boss" ? "Boss" : kind === "End" ? "End" : kind === "Quest" ? "Use Quest Name" : kind + " " + number,
     kind, x, y, armyId: "", questId: "", enemyFactionId: "",
     rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: []
   };

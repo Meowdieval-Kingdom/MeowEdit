@@ -1,5 +1,5 @@
 export type SourceKind = "QuestGiver" | "Letter" | "Item";
-export type ObjectiveKind = "Escort" | "Fetch" | "Battle" | "ClearFloor" | "Timer" | "KillCount";
+export type ObjectiveKind = "Escort" | "Fetch" | "Battle" | "ClearFloor" | "Timer" | "KillCount" | "ReachNode";
 export type RewardKind = "Sardines" | "ExtraLife" | "Blessing";
 export type TextSpeed = "default" | "fast" | "slow";
 export type FaceMood = "Normal" | "Cute" | "Sleeping" | "Hurt" | "Confused" | "Mad";
@@ -214,7 +214,7 @@ export interface ArmyRecord {
   hidden?: boolean;
 }
 
-export type AdventureNodeKind = "Start" | "Battle" | "Reward" | "Boss" | "Quest" | "Shop";
+export type AdventureNodeKind = "Start" | "Battle" | "Reward" | "Boss" | "Quest" | "Shop" | "End";
 export type MissionFloorMode = "authored" | "random" | "mixed";
 export type MissionRewardKind = "Sardines" | "ExtraLife" | "Blessing" | "UnitUnlock" | "ShopLevelUnlock" | "SpellUnlock" | "UnitReward";
 export type MissionShopOfferKind = "Unit" | "Blessing" | "Research" | "SpellUnlock";

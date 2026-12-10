@@ -1828,7 +1828,7 @@ function renderMissionEditor(
   const path = (field: string) => "floors." + floorIndex + ".nodes." + nodeIndex + "." + field;
   const allIssues = validateMission(mission, workspace, catalog);
   const errorCount = allIssues.filter(issue => issue.level === "error").length;
-  const kindNames: AdventureNodeKind[] = ["Start", "Battle", "Reward", "Boss", "Quest", "Shop"];
+  const kindNames: AdventureNodeKind[] = ["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"];
   const floorTabs = mission.floors.map(item =>
     '<button type="button" class="mission-floor-tab' + (floor?.id === item.id ? " is-active" : "") + '" data-action="mission-select-floor" data-floor-id="' + escapeHtml(item.id) + '"><strong>Floor ' + item.number + '</strong><small>' + (item.mode === "authored" ? "Hand placed" : item.mode === "random" ? "Random" : "Mixed") + '</small></button>'
   ).join("");
@@ -1964,12 +1964,12 @@ function renderMissionEditor(
       const inputStyle = portStyle(inDir.x, inDir.y, sameDirection ? 13 : 0);
       return '<div draggable="true" class="mission-node mission-node-' + node.kind.toLowerCase() + (selectedNode?.id === node.id ? " is-selected" : "") + (viewState.pendingPlugFromId === node.id ? " is-route-source" : "") + '" data-mission-node data-node-id="' + escapeHtml(node.id) + '" style="left:' + (offsetX + node.x * snap) + 'px;top:' + (offsetY + node.y * snap) + 'px">' +
       '<button type="button" class="mission-node-port mission-node-input" style="' + inputStyle + '" data-mission-port="input" data-node-id="' + escapeHtml(node.id) + '" aria-label="Connect into ' + escapeHtml(node.label) + '" title="Drop a connection here"></button>' +
-      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + missionNodeDisplayLabel(node, floor, workspace) + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '">' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
+      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + missionNodeDisplayLabel(node, floor, workspace) + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$", End: "⚑" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '">' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
       '<button type="button" class="mission-node-port mission-node-output" style="' + outputStyle + '" data-mission-port="output" data-node-id="' + escapeHtml(node.id) + '" aria-label="Drag from ' + escapeHtml(node.label) + ' to connect" title="Drag to another node’s input plug"></button></div>';
     }).join("");
     const addMenu = '<div class="mission-node-menu"' + (viewState.addMenuOpen ? '' : ' hidden') + ' aria-label="Choose node type">' + kindNames.map(kind => {
-        const uniqueTaken = kind === "Start" || kind === "Boss" ? floor.nodes.some(node => node.kind === kind) : false;
-        return '<button type="button" class="mission-add-kind' + (viewState.interactionMode === "add" && viewState.nodeKind === kind ? " is-active" : "") + '" data-action="mission-node-tool" data-kind="' + kind + '" title="Add ' + kind + ' node" aria-pressed="' + String(viewState.interactionMode === "add" && viewState.nodeKind === kind) + '"' + (uniqueTaken ? " disabled" : "") + '><b>' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[kind] + '</b>' + kind + '</button>';
+        const uniqueTaken = kind === "Start" || kind === "Boss" || kind === "End" ? floor.nodes.some(node => node.kind === kind) : false;
+        return '<button type="button" class="mission-add-kind' + (viewState.interactionMode === "add" && viewState.nodeKind === kind ? " is-active" : "") + '" data-action="mission-node-tool" data-kind="' + kind + '" title="Add ' + kind + ' node" aria-pressed="' + String(viewState.interactionMode === "add" && viewState.nodeKind === kind) + '"' + (uniqueTaken ? " disabled" : "") + '><b>' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$", End: "⚑" } as Record<string, string>)[kind] + '</b>' + kind + '</button>';
       }).join("") + '</div>';
     const tools = floor.mode === "random" ? "" : '<div class="mission-board-tools"><button type="button" class="button button-outline mission-add-node-button" data-action="mission-toggle-add-menu" aria-expanded="' + String(viewState.addMenuOpen) + '">＋ Add node</button>' + addMenu + '</div>';
     const interactionHint = viewState.interactionMode === "add"
@@ -2246,10 +2246,10 @@ function renderGuidedQuestEditor(
   guidedFinalStepActive = step === steps.length - 1;
   const issues = validateQuest(record, workspace, catalog);
   const targetOptions: Array<[string, string]> = [
-    ["Battle", "Battle"], ["Reward", "Reward"], ["Boss", "Boss"], ["Shop", "Shop"], ["Custom", "Custom event"]
+    ["Battle", "Battle"], ["Reward", "Reward"], ["Boss", "Boss"], ["Shop", "Shop"], ["Quest", "Quest"], ["End", "End node"], ["Custom", "Custom event"]
   ];
   const objectiveOptions: Array<[string, string]> = [
-    ["Escort", "Escort a unit"], ["Fetch", "Fetch items"], ["Battle", "Battle"], ["ClearFloor", "Clear the floor"], ["KillCount", "Defeat a number of enemies"]
+    ["Escort", "Escort a unit"], ["Fetch", "Fetch items"], ["Battle", "Battle"], ["ClearFloor", "Clear the floor"], ["KillCount", "Defeat a number of enemies"], ["ReachNode", "Reach a node"]
   ];
 
   let screen = "";
@@ -2353,11 +2353,11 @@ function renderQuestEditor(
   const steps = ["Details", "Objective", "Story", "Reward", "Dialogue", "Progress", "Effects", "Review"];
   const issues = validateQuest(record, workspace, catalog);
   const targetOptions: Array<[string, string]> = [
-    ["Battle", "Battle"], ["Reward", "Reward"], ["Boss", "Boss"], ["Shop", "Shop"], ["Custom", "Custom event"]
+    ["Battle", "Battle"], ["Reward", "Reward"], ["Boss", "Boss"], ["Shop", "Shop"], ["Quest", "Quest"], ["End", "End node"], ["Custom", "Custom event"]
   ];
   const objectiveOptions: Array<[string, string]> = [
     ["Escort", "Escort a unit"], ["Fetch", "Fetch an item"], ["Battle", "Win a battle"],
-    ["ClearFloor", "Clear the floor"], ["KillCount", "Defeat a number of enemies"], ["Timer", "Timer project"]
+    ["ClearFloor", "Clear the floor"], ["KillCount", "Defeat a number of enemies"], ["Timer", "Timer project"], ["ReachNode", "Reach a node"]
   ];
   const objectiveSpecific = quest.objectiveKind === "Escort"
     ? unitPicker("Unit to escort", "definition.escortUnitId", quest.escortUnitId, roster, "Uses a stable UnitCatalog ID.")

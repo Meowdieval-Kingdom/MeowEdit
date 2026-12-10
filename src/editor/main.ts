@@ -2317,7 +2317,7 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
     }
     case "mission-node-tool": {
       const kind = button.dataset.kind as MissionNodeKind;
-      if (!["Start", "Battle", "Reward", "Boss", "Quest", "Shop"].includes(kind)) return true;
+      if (!["Start", "Battle", "Reward", "Boss", "Quest", "Shop", "End"].includes(kind)) return true;
       if (missionInteractionMode === "add" && missionNodeKindDraft === kind) {
         missionInteractionMode = "select";
       } else {

@@ -503,6 +503,14 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           hint: "A floor supports at most one Boss node.",
           section: "missions", entryIndex: missionIndex
         });
+      const ends = floor.nodes.filter(node => node.kind === "End");
+      if (ends.length > 1)
+        issues.push({
+          path: floorPath + ".nodes", code: "end-count",
+          message: 'Floor ' + floor.number + ' has ' + ends.length + ' End nodes.',
+          hint: "A floor supports at most one End node.",
+          section: "missions", entryIndex: missionIndex
+        });
       const routeKeys = new Set<string>();
       for (const route of floor.routes) {
         const key = [route.fromNodeId, route.toNodeId].sort().join("|");
@@ -514,13 +522,6 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
           });
         routeKeys.add(key);
       }
-      if (bosses.length && !floor.nodes.some(node => node.kind === "Battle"))
-        issues.push({
-          path: floorPath + ".nodes", code: "boss-without-battle",
-          message: 'Floor ' + floor.number + ' has a Boss but no Battle node.',
-          hint: "Add a Battle before the Boss so the encounter has a warm-up fight.",
-          section: "missions", entryIndex: missionIndex
-        });
       for (const route of floor.routes) {
         const from = floor.nodes.find(node => node.id === route.fromNodeId);
         const to = floor.nodes.find(node => node.id === route.toNodeId);
