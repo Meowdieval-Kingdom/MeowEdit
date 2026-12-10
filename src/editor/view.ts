@@ -164,6 +164,15 @@ function sortedUnits(roster: UnitRoster): UnitRoster["units"] {
     || a.id.localeCompare(b.id));
 }
 
+function sortedBlessings(catalog: ArmyCatalog): ArmyCatalog["blessings"] {
+  return [...catalog.blessings].sort((a, b) =>
+    a.name.localeCompare(b.name) || ((a.level ?? 1) - (b.level ?? 1)) || a.id.localeCompare(b.id));
+}
+
+function blessingOptionLabel(item: ArmyCatalog["blessings"][number]): string {
+  return item.name + " · Level " + (item.level ?? 1);
+}
+
 function unitOptions(roster: UnitRoster): Array<[string, string]> {
   return sortedUnits(roster).map(unit => [
     unit.id,
@@ -262,7 +271,7 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
     '" data-action="editor-switch-tab" data-section="' + escapeHtml(section) + '" data-key="' + escapeHtml(key) + '"' +
     (key === activeKey ? ' aria-current="true"' : "") + '>' +
     '<span class="context-icon">' + CONTEXT_ICONS[section] + "</span>" + escapeHtml(label) + "</button>";
-  const group = (id: string, label: string, icon: string, children: string, childKeys: string[], depth: number, key = "") => {
+  const group = (id: string, label: string, icon: string, children: string, childKeys: string[], depth: number, key = "", section = "") => {
     const members = new Set<string>();
     for (const child of childKeys) {
       if (groupMembers.has(child)) for (const member of groupMembers.get(child)!) members.add(member);
@@ -274,7 +283,8 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
     return '<div class="context-group context-depth-' + depth + '">' +
       '<button type="button" class="context-toggle' + (expanded ? " is-open" : "") +
       (key && key === activeKey ? " is-active" : "") + (hasActive ? " has-active" : "") +
-      '" data-action="context-toggle" data-group="' + escapeHtml(id) + '" aria-expanded="' + expanded + '">' +
+      '" data-action="context-toggle" data-group="' + escapeHtml(id) + '"' +
+      (key ? ' data-key="' + escapeHtml(key) + '" data-section="' + escapeHtml(section) + '"' : "") + ' aria-expanded="' + expanded + '">' +
       '<span class="context-caret">' + (expanded ? "▾" : "▸") + '</span><span class="context-icon">' + icon + "</span>" +
       escapeHtml(label) + "</button>" +
       '<div class="context-children" data-context-group="' + escapeHtml(id) + '"' + (expanded ? "" : " hidden") + ">" + children + "</div></div>";
@@ -296,7 +306,7 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
       return leaf("dialogues", key, dialogue.sequence.sequenceId || key, depth + 1);
     }).join("");
     return group("quest:" + quest.key, quest.definition.title || quest.definition.id, CONTEXT_ICONS.quests,
-      children, keys, depth, quest.key);
+      children, keys, depth, quest.key, "quests");
   };
 
   // Anything already placed under a mission/quest/army branch is not repeated in "Other content".
@@ -342,7 +352,7 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
       ...workspace.armies.filter(army => missionArmyIds.some(id => army.id === id || army.key === id)).map(army => army.key)
     ];
     return group("mission:" + mission.key, mission.name || mission.id, CONTEXT_ICONS.missions,
-      questGroups.join("") + armyLinks.join(""), childKeys, 1, mission.key);
+      questGroups.join("") + armyLinks.join(""), childKeys, 1, mission.key, "missions");
   }).join("");
 
   const standaloneQuests = workspace.quests.filter(quest => !contextualQuests.has(quest.key));
@@ -1316,12 +1326,12 @@ function spellBlessingTooltip(catalog: ArmyCatalog, spell: ArmyCatalogAbility): 
 }
 
 function renderArmyAbilityPicker(catalog: ArmyCatalog, kind: "spells" | "blessings" | "curses", ids: string[], sourceIds: string[] = ids, filter: "all" | "field" = "all", selectedId = ""): string {
-  const entries = kind === "spells" ? catalog.spells : kind === "curses" ? catalog.curses ?? [] : catalog.blessings;
+  const entries = kind === "spells" ? catalog.spells : kind === "curses" ? catalog.curses ?? [] : sortedBlessings(catalog);
   const assignedIds = ids.filter(id => entries.some(entry => entry.id === id));
   const chips = assignedIds.map(id => armyAbilityChip(catalog, id, sourceIds.indexOf(id), kind === "spells" ? "spell" : kind === "curses" ? "curse" : "blessing")).join("");
   const fieldEntries = entries.filter(item => battlefieldTargetSummary(item));
   const visibleEntries = filter === "field" ? fieldEntries : entries;
-  const options = visibleEntries.map(item => [item.id, item.name + (item.level && item.level > 1 ? " · Level " + item.level : "") +
+  const options = visibleEntries.map(item => [item.id, item.name + (item.level && (kind !== "spells" || item.level > 1) ? " · Level " + item.level : "") +
     (item.isAdventureOnly ? " · Adventure only" : "") + (battlefieldTargetSummary(item) ? " · " + (filter === "field" ? "" : "FIELD · ") + battlefieldTargetSummary(item) : "") + (ids.includes(item.id) ? " · In army" : ""),
     kind === "spells" ? spellBlessingTooltip(catalog, item) : ""] as [string, string, string]);
   const pickerId = kind === "spells" ? "army-spell-picker" : kind === "curses" ? "army-curse-picker" : "army-blessing-picker";
@@ -1541,7 +1551,7 @@ const MISSION_SHOP_KIND_LABELS: Array<[MissionShopOfferKind, string]> = [
 ];
 
 function missionShopItemOptions(catalog: ArmyCatalog, kind: MissionShopOfferKind): Array<[string, string]> {
-  if (kind === "Blessing") return catalog.blessings.map(item => [item.id, item.name]);
+  if (kind === "Blessing") return sortedBlessings(catalog).map(item => [item.id, blessingOptionLabel(item)]);
   if (kind === "SpellUnlock") return catalog.spells.map(item => [item.id, item.name]);
   return catalog.units.flatMap(unit => unit.levels.map(level => [level.id, unit.name + " · " + level.name] as [string, string]));
 }
@@ -1709,8 +1719,8 @@ function renderMissionEventConditions(
             [quest.definition.id, quest.definition.title || quest.definition.id] as [string, string])], "", true);
       } else if (parameter.refKind === "blessing") {
         argumentField = selectField("Blessing", conditionPath + ".value", conditionReferenceId(condition.value),
-          [["", "Choose a blessing"], ...catalog.blessings.map(blessing =>
-            [blessing.id, blessing.name || blessing.id] as [string, string])], "", true);
+          [["", "Choose a blessing"], ...sortedBlessings(catalog).map(blessing =>
+            [blessing.id, blessingOptionLabel(blessing)] as [string, string])], "", true);
       } else {
         argumentField = inputField("Reference ID", conditionPath + ".value", conditionReferenceId(condition.value),
           { placeholder: "game-content-id" });

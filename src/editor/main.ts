@@ -2765,6 +2765,15 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       toggle.setAttribute("aria-expanded", String(!children.hidden));
       const caret = toggle.querySelector<HTMLElement>(".context-caret");
       if (caret) caret.textContent = children.hidden ? "▸" : "▾";
+      // Record headers (mission/quest) also open their editor, like leaf entries.
+      const recordKey = button.dataset.key ?? "";
+      const recordSection = button.dataset.section ?? "";
+      if (recordKey && recordSection) {
+        const tab = mountOptions?.tabs?.find(item => item.key === recordKey && item.section === recordSection);
+        saveWorkspace();
+        if (tab) mountOptions?.onSwitchTab?.(tab.section, tab.key, tab.step, tab.mode);
+        else mountOptions?.onSwitchTab?.(recordSection, recordKey);
+      }
       return true;
     }
     case "editor-switch-tab": {
@@ -2980,6 +2989,39 @@ root.addEventListener("pointerdown", event => {
   port.closest<HTMLElement>("[data-mission-node]")?.classList.add("is-route-source");
   event.preventDefault();
   updateMissionPlugDraft(event.clientX, event.clientY);
+});
+
+let linkedContextKey: string | null = null;
+function setLinkedContext(key: string | null): void {
+  if (linkedContextKey === key) return;
+  if (linkedContextKey)
+    root!.querySelectorAll('.context-sidebar [data-key="' + linkedContextKey + '"]').forEach(element => element.classList.remove("is-linked"));
+  linkedContextKey = key;
+  if (!key) return;
+  root!.querySelectorAll('.context-sidebar [data-key="' + key + '"]').forEach(element => {
+    element.classList.add("is-linked");
+    element.scrollIntoView({ block: "nearest" });
+  });
+}
+
+root.addEventListener("mouseover", event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
+  if (!nodeElement) { setLinkedContext(null); return; }
+  const node = currentMission()?.floors.flatMap(floor => floor.nodes).find(item => item.id === nodeElement.dataset.nodeId);
+  if (!node) return;
+  let key: string | null = null;
+  if (node.kind === "Quest" && node.questId)
+    key = workspace.quests.find(item => item.definition.id === node.questId)?.key ?? null;
+  else if ((node.kind === "Battle" || node.kind === "Boss") && node.armyId)
+    key = workspace.armies.find(item => item.id === node.armyId || item.key === node.armyId)?.key ?? null;
+  setLinkedContext(key);
+});
+
+root.addEventListener("mouseout", event => {
+  const target = event.target;
+  if (target instanceof Element && target.closest("[data-mission-node]")) setLinkedContext(null);
 });
 
 root.addEventListener("pointermove", event => {

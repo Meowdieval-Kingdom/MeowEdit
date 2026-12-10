@@ -2241,8 +2241,11 @@ body { color: var(--ink); background: var(--canvas); }
 .mission-node-events-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 11px; }
 .mission-node-event-row { display: block; width: 100%; margin-bottom: 5px; padding: 7px 9px; color: #3f453b; text-align: left; background: #fffefa; border: 1px solid #e0e1d8; border-radius: 5px; font-size: 10px; cursor: pointer; }
 .mission-node-event-row:hover { border-color: #738663; }
-.mission-event-dialog { width: min(92vw, 520px); max-height: 86vh; overflow: auto; }
-.mission-event-list-heading, .mission-event-editor-heading, .mission-event-action-heading, .mission-event-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mission-event-dialog { width: min(94vw, 640px); max-height: 86vh; overflow: auto; padding: 20px; }
+.mission-event-list-heading, .mission-event-editor-heading, .mission-event-action-heading, .mission-event-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mission-event-section-heading h4 { margin: 0; color: #50574c; font-size: 12px; font-weight: 650; flex: 1 0 100%; }
+.mission-event-section-heading .text-button { white-space: normal; text-align: left; }
+.mission-event-editor-heading { align-items: flex-start; }
 .mission-event-list-heading h2 { margin: 0; color: #3a3f36; font: 650 17px "Segoe UI", sans-serif; }
 .mission-event-list-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e8e7df; }
 .mission-event-list-main { display: grid; gap: 3px; min-width: 0; padding: 4px 0; color: #3f453b; text-align: left; background: transparent; border: 0; cursor: pointer; }

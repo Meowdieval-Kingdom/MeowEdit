@@ -333,6 +333,21 @@ describe("editor rendering", () => {
     }
   });
 
+  it("labels blessing levels in shop offer options", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = workspace.missions[0].key;
+    const mission = workspace.missions[0];
+    const shop = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    shop.kind = "Shop" as never;
+    shop.shopOfferMode = "exact";
+    shop.shopOffers = [{ kind: "Blessing", contentId: "blessing", price: 1 }];
+    const view = { selectedFloorId: mission.floors[0].id, selectedNodeId: shop.id, interactionMode: "select" as const, nodeKind: "Battle" as const, addMenuOpen: false, pendingPlugFromId: null, selectedRouteId: null };
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, missionViewState: view });
+    const labels = [...dom(html).querySelectorAll("option")].map(option => option.textContent ?? "");
+    expect(labels.some(label => label.includes("Level 1"))).toBe(true);
+  });
+
   it("summarizes a battle-lost second-chance event from action parameters", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "mission";
