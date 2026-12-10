@@ -49,7 +49,7 @@ export function addMissionNode(floor: MissionFloor, kind: AdventureNodeKind, x: 
   const id = kind === "Start" ? "start" : kind === "Boss" ? "f" + floor.number + "-boss" : uniqueNodeId(kind.toLowerCase() + "-" + number, ids, kind.toLowerCase());
   const node: MissionNode = {
     id,
-    label: kind === "Start" ? "Start" : kind === "Boss" ? "Boss" : kind + " " + number,
+    label: kind === "Start" ? "Start" : kind === "Boss" ? "Boss" : kind === "Quest" ? "Use Quest Name" : kind + " " + number,
     kind, x, y, armyId: "", questId: "", enemyFactionId: "",
     rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: []
   };

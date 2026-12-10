@@ -241,6 +241,19 @@ export function setContextGroupFolded(id: string, folded: boolean): void {
   else foldedContextGroups.delete(id);
 }
 
+function missionNodeDisplayLabel(node: MissionFloor["nodes"][number], floor: MissionFloor, workspace: Workspace): string {
+  if (node.kind !== "Quest") return node.label;
+  if (node.questId) {
+    const quest = workspace.quests.find(item => item.definition.id === node.questId);
+    return quest?.definition.title || node.questId;
+  }
+  if (node.label === "Use Quest Name" || /^Quest \d+$/.test(node.label) || /^Random Quest \d+$/.test(node.label)) {
+    const randomQuests = floor.nodes.filter(candidate => candidate.kind === "Quest" && !candidate.questId);
+    return "Random Quest " + (Math.max(0, randomQuests.indexOf(node)) + 1);
+  }
+  return node.label;
+}
+
 function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], activeKey = ""): string {
   const open = new Set(openKeys);
   const groupMembers = new Map<string, Set<string>>();
@@ -288,7 +301,10 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
 
   // Anything already placed under a mission/quest/army branch is not repeated in "Other content".
   const contextualQuests = new Set(
-    workspace.missions.flatMap(mission => mission.questIds.flatMap(id => {
+    workspace.missions.flatMap(mission => [
+      ...mission.questIds,
+      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.questId).filter(Boolean) as string[])
+    ].flatMap(id => {
       const quest = workspace.quests.find(item => item.definition.id === id);
       return quest ? [quest.key] : [];
     })));
@@ -303,7 +319,11 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
     }));
 
   const missionItems = workspace.missions.map(mission => {
-    const questGroups = mission.questIds.flatMap(id => {
+    const missionQuestIds = [...new Set([
+      ...mission.questIds,
+      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.questId).filter(Boolean) as string[])
+    ])];
+    const questGroups = missionQuestIds.flatMap(id => {
       const quest = workspace.quests.find(item => item.definition.id === id);
       return quest ? [questGroup(quest, 2)] : [];
     });
@@ -315,7 +335,7 @@ function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], act
       .filter(army => missionArmyIds.some(id => army.id === id || army.key === id))
       .map(army => leaf("armies", army.key, army.name || army.id, 2));
     const childKeys = [
-      ...mission.questIds.flatMap(id => {
+      ...missionQuestIds.flatMap(id => {
         const quest = workspace.quests.find(item => item.definition.id === id);
         return quest ? ["quest:" + quest.key, quest.key] : [];
       }),
@@ -1944,7 +1964,7 @@ function renderMissionEditor(
       const inputStyle = portStyle(inDir.x, inDir.y, sameDirection ? 13 : 0);
       return '<div draggable="true" class="mission-node mission-node-' + node.kind.toLowerCase() + (selectedNode?.id === node.id ? " is-selected" : "") + (viewState.pendingPlugFromId === node.id ? " is-route-source" : "") + '" data-mission-node data-node-id="' + escapeHtml(node.id) + '" style="left:' + (offsetX + node.x * snap) + 'px;top:' + (offsetY + node.y * snap) + 'px">' +
       '<button type="button" class="mission-node-port mission-node-input" style="' + inputStyle + '" data-mission-port="input" data-node-id="' + escapeHtml(node.id) + '" aria-label="Connect into ' + escapeHtml(node.label) + '" title="Drop a connection here"></button>' +
-      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + node.label + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(node.label) + '">' + escapeHtml(node.label) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
+      '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + missionNodeDisplayLabel(node, floor, workspace) + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '">' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
       '<button type="button" class="mission-node-port mission-node-output" style="' + outputStyle + '" data-mission-port="output" data-node-id="' + escapeHtml(node.id) + '" aria-label="Drag from ' + escapeHtml(node.label) + ' to connect" title="Drag to another node’s input plug"></button></div>';
     }).join("");
     const addMenu = '<div class="mission-node-menu"' + (viewState.addMenuOpen ? '' : ' hidden') + ' aria-label="Choose node type">' + kindNames.map(kind => {
@@ -2168,7 +2188,7 @@ function renderMissionEditor(
     const map = floor && floor.mode !== "random" ? mapBoard : "";
     screen = selectedNode && floor
       ? '<div class="mission-node-layout">' + map +
-        '<section class="mission-node-focus"><div class="mission-node-focus-heading"><div><h2>Floor ' + floor.number + ' · ' + escapeHtml(selectedNode.label) + '</h2></div>' +
+        '<section class="mission-node-focus"><div class="mission-node-focus-heading"><div><h2>Floor ' + floor.number + ' · ' + escapeHtml(missionNodeDisplayLabel(selectedNode, floor, workspace)) + '</h2></div>' +
         actionButton("mission-back-to-map", "×", "icon-button mission-node-close", ' aria-label="Close node details" title="Close node details"') + '</div>' +
         nodeProperties + '<details class="mission-focused-connections"><summary>Connections · ' + selectedRoutes.length + '</summary>' + (routes ? '<ul>' + routes + '</ul>' : '<p class="help-copy">No routes connect to this node yet. Draw them from the map.</p>') + '</details></section></div>'
       : '<div class="mission-node-layout">' + map + '<section class="mission-node-focus-empty"><p class="help-copy">Choose a node on the map to edit its contents.</p></section></div>';

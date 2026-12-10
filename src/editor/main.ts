@@ -668,6 +668,7 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   const previousSpeakerDisplayName = speakerBeforeUnitChange?.displayName ?? "";
   const previousRosterName = roster.units.find(unit => unit.id === previousSpeakerUnitId)?.displayName;
   const shouldFollowRosterName = !previousSpeakerDisplayName || previousSpeakerDisplayName === previousRosterName;
+  const previousQuestTitle = path === "definition.title" ? currentQuest()?.definition.title : undefined;
   setValue(documentValue, path, value);
   const missionDocument = currentMission();
   const battleShopPath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.battleShopEnabled$/);
@@ -763,6 +764,28 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
     const selectedUnit = roster.units.find(unit => unit.id === String(value));
     quest.definition.speakerName = selectedUnit?.displayName ?? (value ? quest.definition.speakerName : "");
   }
+  // Quest node labels follow the assigned quest's title until the author edits the label themselves.
+  const questNodePath = path.match(/^floors\.(\d+)\.nodes\.(\d+)\.questId$/);
+  if (mission && questNodePath) {
+    const node = mission.floors[Number(questNodePath[1])]?.nodes[Number(questNodePath[2])];
+    if (node) {
+      if (typeof value === "string" && value) {
+        const assigned = workspace.quests.find(item => item.definition.id === value);
+        node.label = assigned?.definition.title || value;
+      } else {
+        node.label = "Use Quest Name";
+      }
+    }
+  }
+  if (quest && path === "definition.title" && typeof value === "string" && value.trim()) {
+    for (const item of workspace.missions)
+      for (const floor of item.floors)
+        for (const node of floor.nodes) {
+          if (node.kind !== "Quest" || node.questId !== quest.definition.id) continue;
+          if (node.label === "Use Quest Name" || node.label === previousQuestTitle || node.label === quest.definition.id || /^Quest \d+$/.test(node.label) || /^Random Quest \d+$/.test(node.label))
+            node.label = value;
+        }
+  }
   const fetchItemPath = path.match(/^extension\.fetchItems\.(\d+)\.displayName$/);
   if (quest && fetchItemPath && typeof value === "string") {
     const fetchItem = quest.extension.fetchItems[Number(fetchItemPath[1])];
@@ -846,6 +869,18 @@ function addQuest(returnContext: RelatedEditorReturnContext | null = null): void
   };
   record.extension.battleTargets.push({ id: "battle-1", label: "Battle 1", nodeKind: "Battle", floorOffset: 0, armyId: "" });
   workspace.quests.push(record);
+  if (returnContext?.parentType === "mission") {
+    const mission = workspace.missions.find(item => item.key === returnContext.parentKey);
+    if (mission && (returnContext.target === "quest-node" || returnContext.includeQuestInPool) && !mission.questIds.includes(id))
+      mission.questIds.push(id);
+    if (mission && returnContext.target === "quest-node" && returnContext.nodeId) {
+      const node = mission.floors.flatMap(floor => floor.nodes).find(item => item.id === returnContext.nodeId);
+      if (node) {
+        node.questId = id;
+        node.label = record.definition.title;
+      }
+    }
+  }
   workspace.selectedType = "quest";
   workspace.selectedKey = key;
   workspace.activeNodeId = null;
@@ -1020,7 +1055,10 @@ function returnToRelatedParent(): void {
       const quest = currentQuest();
       const shouldIncludeQuest = context.target === "quest-node" || context.includeQuestInPool;
       if (quest && shouldIncludeQuest && !mission.questIds.includes(quest.definition.id)) mission.questIds.push(quest.definition.id);
-      if (context.target === "quest-node" && node && quest) node.questId = quest.definition.id;
+      if (context.target === "quest-node" && node && quest) {
+        node.questId = quest.definition.id;
+        node.label = quest.definition.title || node.label;
+      }
     }
     workspace.selectedType = "mission";
     workspace.selectedKey = mission.key;
