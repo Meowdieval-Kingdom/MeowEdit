@@ -29,6 +29,7 @@
   "guided-add-node",
   "jump-section",
   "mission-add-event",
+  "mission-add-event-action-kind",
   "mission-add-event-condition",
   "mission-add-floor",
   "mission-add-node-event",
