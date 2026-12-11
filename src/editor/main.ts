@@ -3021,7 +3021,12 @@ root.addEventListener("mouseover", event => {
 
 root.addEventListener("mouseout", event => {
   const target = event.target;
-  if (target instanceof Element && target.closest("[data-mission-node]")) setLinkedContext(null);
+  if (!(target instanceof Element)) return;
+  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
+  if (!nodeElement) return;
+  const related = event.relatedTarget;
+  if (related instanceof Element && nodeElement.contains(related)) return;
+  setLinkedContext(null);
 });
 
 root.addEventListener("pointermove", event => {

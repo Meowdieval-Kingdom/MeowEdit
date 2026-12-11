@@ -219,6 +219,55 @@ describe("editor rendering", () => {
     expect(context).toContain('data-key="dialogue-key" aria-current="true"');
   });
 
+  it("expands the active context branch when only the quest tab is open", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "quest";
+    workspace.selectedKey = "quest-key";
+    workspace.missions[0].questIds = ["test-quest"];
+    workspace.quests[0].extension.dialogueLinks = {
+      offer: "test-dialogue", active: "", failure: "", completion: ""
+    };
+    const html = renderApp(workspace, rosterFixture, catalog, [], {
+      step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false,
+      publishAllowed: true, questLibrary: [],
+      editorTabs: [{ section: "quests", key: "quest-key", label: "Test Quest" }],
+      activeTabKey: "quest-key"
+    });
+    const start = html.indexOf('class="context-sidebar"');
+    const context = html.slice(start, html.indexOf("</aside>", start));
+    expect(context).not.toContain('data-context-group="missions" hidden');
+    expect(context).not.toContain('data-context-group="mission:mission-key" hidden');
+    expect(context).not.toContain('data-context-group="quest:quest-key" hidden');
+    expect(context).toContain('data-group="quest:quest-key" data-key="quest-key" data-section="quests"');
+    expect(context).toContain("has-active");
+  });
+
+  it("nests quest battle armies and mission event dialogues under their owners once", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "mission";
+    workspace.selectedKey = "mission-key";
+    workspace.missions[0].questIds = ["test-quest"];
+    workspace.quests[0].extension.dialogueLinks = { offer: "", active: "", failure: "", completion: "" };
+    workspace.quests[0].extension.battleTargets = [
+      { id: "battle-1", label: "Battle 1", nodeKind: "Battle", floorOffset: 0, armyId: "test-army" }
+    ];
+    workspace.missions[0].events = [{
+      id: "intro-dialogue", trigger: "mission-start", floorNumber: 1, nodeId: "", conditions: [], oneShot: "per-run",
+      actions: [{ kind: "dialogue", sequence: "test-dialogue", timing: "in-battle" }]
+    }];
+    const html = renderApp(workspace, rosterFixture, catalog, [], {
+      step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false,
+      publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: ""
+    });
+    const start = html.indexOf('class="context-sidebar"');
+    const context = html.slice(start, html.indexOf("</aside>", start));
+    expect(context.match(/data-key="army-key"/g)).toHaveLength(1);
+    expect(context.match(/data-key="dialogue-key"/g)).toHaveLength(1);
+    const other = context.slice(context.indexOf("Other content"));
+    expect(other).not.toContain('data-key="army-key"');
+    expect(other).not.toContain('data-key="dialogue-key"');
+  });
+
   it("puts the focused guided step above the dialogue map", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "dialogue";

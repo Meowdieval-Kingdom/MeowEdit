@@ -27,10 +27,11 @@
 .context-sidebar { position: sticky; top: 68px; align-self: start; max-height: calc(100vh - 68px); overflow: auto; padding: 12px; background: #f7f8f3; border-right: 1px solid var(--line); z-index: 20; }
 .context-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: #4f564b; font-size: 11px; }
 .context-list { display: grid; gap: 2px; }
-.context-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 6px; color: #3f453b; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 11px; cursor: pointer; }
+.context-item { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 5px 6px; color: #3f453b; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 11px; cursor: pointer; transition: background-color 120ms ease; }
 .context-item:hover { background: #ecefe7; }
+.context-item:focus-visible, .context-toggle:focus-visible { outline: 2px solid #7d9b63; outline-offset: -2px; }
 .context-item.is-active { color: #2f3d28; background: #e6ece0; font-weight: 650; box-shadow: inset 2px 0 0 #6f8a56; }
-.context-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 6px; color: #4f564b; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 11px; font-weight: 650; cursor: pointer; }
+.context-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 5px 6px; color: #4f564b; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 11px; font-weight: 650; cursor: pointer; transition: background-color 120ms ease; }
 .context-toggle:hover { background: #ecefe7; }
 .context-toggle.is-active { color: #2f3d28; background: #e6ece0; font-weight: 700; box-shadow: inset 2px 0 0 #6f8a56; }
 .context-item.is-linked, .context-toggle.is-linked { color: #2f3d28; background: #eef3e4; box-shadow: inset 2px 0 0 #9db884; text-decoration: underline; text-underline-offset: 2px; }

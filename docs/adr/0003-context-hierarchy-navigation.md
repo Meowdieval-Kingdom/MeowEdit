@@ -1,6 +1,6 @@
 # ADR-0003: Context hierarchy as primary navigation
 
-Status: Proposed (2026-12-11)
+Status: Accepted (confirmed 2026-12-11; Batch 1 implemented)
 Affects matrix rows: G19, G20, C7, Q9 (partial rows to resolve)
 
 ## Context
@@ -12,7 +12,7 @@ linking between map and sidebar, which entry is "current"). For team writers
 this sidebar is effectively the map of the whole set — if it feels unreliable,
 authors fall back to hunting through lists.
 
-## Decision (proposed)
+## Decision
 
 - The context hierarchy is the primary navigation model for connected content:
   ownership nesting first, flat category lists second ("Other content").
@@ -31,7 +31,11 @@ authors fall back to hunting through lists.
 
 - Needs a dedicated correctness pass with visual/browser verification, not
   just CSS: nested rendering in `view.ts` + navigation in `main.ts`.
-- Matrix G19/G20 move from [partial] to [done] only after that pass.
+- Matrix G19/G20 moved from [partial] to [done] after the Batch 1 pass
+  (active-branch expansion, persisted folds, owner nesting for quest armies
+  and mission event dialogues, hover-link robustness) with unit tests and a
+  browser E2E hover test. Sidebar → map reverse hover linking remains a
+  possible follow-up.
 
 ## Alternatives considered
 
