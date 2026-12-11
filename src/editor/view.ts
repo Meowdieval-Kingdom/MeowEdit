@@ -1069,7 +1069,7 @@ function renderGuidedDialogueEditor(
       !!node?.actions.length || !!node?.continueLabel?.trim(),
       false
     ]) +
-    '<section class="guided-map-context" aria-label="Dialogue map overview">' +
+    '<section class="guided-map-context" aria-label="Dialogue map overview"' + (step < 3 ? " inert" : "") + '>' +
     renderDialogueMap(node?.id ?? "") +
     '<p class="guided-map-context-note">' +
     actionButton("open-full-editor", "Rearrange moments in Advanced editor", "text-button") +
@@ -2143,7 +2143,7 @@ function renderMissionEditor(
       : "";
     board = '<div class="mission-board-workspace" id="mission-map">' + (floor.mode === "random" ? '<div class="mission-random-preview"><div class="mission-random-mark">✧</div><div><strong>Floor ' + floor.number + ' is generated in game</strong><p class="help-copy">Its node totals and generated Quest/Shop counts are set in Floors.</p></div></div>' :
       '<div class="mission-board-layout"><section class="mission-board-column"><div class="mission-board-instructions"><div><h2>Place nodes and connect routes</h2></div><span class="mission-node-count">' + floor.nodes.length + (floor.mode === "mixed" ? ' + ' + floor.randomSettings.nodeCount + ' generated' : '') + ' / 30</span></div>' + tools +
-      interactionStatus + '<div class="mission-canvas-scroll"><div class="mission-canvas' + (viewState.interactionMode === "add" ? " is-adding" : "") + '" data-mission-canvas data-offset-x="' + offsetX + '" data-offset-y="' + offsetY + '" data-snap="' + snap + '" style="width:' + canvasWidth + 'px;height:' + canvasHeight + 'px;--snap-bg-x:' + (offsetX % snap) + 'px;--snap-bg-y:' + (offsetY % snap) + 'px" role="group" aria-label="Adventure node graph canvas"><svg class="mission-route-layer" viewBox="0 0 ' + canvasWidth + ' ' + canvasHeight + '" aria-hidden="true"><defs><marker id="mission-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' + routeLines + pendingLine + '</svg>' + nodes + selectedRouteRemove + '</div></div>' + (mode === "full" ? routeList : "") + '</section>' + (mode === "full" ? nodeProperties : "") + '</div>') + '</div>';
+      interactionStatus + '<div class="mission-canvas-scroll"><div class="mission-canvas' + (viewState.interactionMode === "add" ? " is-adding" : "") + '" data-mission-canvas data-offset-x="' + offsetX + '" data-offset-y="' + offsetY + '" data-snap="' + snap + '" style="width:' + canvasWidth + 'px;height:' + canvasHeight + 'px;--snap-bg-x:' + (offsetX % snap) + 'px;--snap-bg-y:' + (offsetY % snap) + 'px" role="group" aria-label="Adventure node graph canvas"><svg class="mission-route-layer" viewBox="0 0 ' + canvasWidth + ' ' + canvasHeight + '" role="group" aria-label="Node connections"><defs><marker id="mission-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' + routeLines + pendingLine + '</svg>' + nodes + selectedRouteRemove + '</div></div>' + (mode === "full" ? routeList : "") + '</section>' + (mode === "full" ? nodeProperties : "") + '</div>') + '</div>';
   }
 
   const floorModes = '<div class="mission-mode-switch" role="group" aria-label="Floor board mode">' +

@@ -13,6 +13,7 @@ export default defineConfig({
     ? [["list"], ["json", { outputFile: "test-results/results.json" }], ["html", { open: "never" }]]
     : "list",
   use: { baseURL: "http://127.0.0.1:4173", ...devices["Desktop Chrome"], trace: "on-first-retry", screenshot: "only-on-failure" },
+  snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } }

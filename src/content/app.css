@@ -14,7 +14,7 @@
 .editor-shell .set-row-main { flex: 1; min-width: 0; }
 .editor-shell .set-row-main strong { display: block; color: var(--ink); font-size: 13px; }
 .editor-shell .set-row-main small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
-.editor-shell .set-badge { padding: 4px 8px; border-radius: 20px; font-size: 9px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: #eef0ea; color: #6a756c; }
+.editor-shell .set-badge { padding: 4px 8px; border-radius: 20px; font-size: 9px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: #eef0ea; color: #57614f; }
 .editor-shell .set-badge.local { background: #f0f0ea; color: #7c8178; }
 .editor-shell .set-badge.draft { background: var(--gold-pale); color: #8a6a2e; }
 .editor-shell .set-badge.published { background: var(--green-pale); color: var(--green-dark); }
@@ -23,7 +23,7 @@
 .editor-shell .guided-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .editor-shell .refresh-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--gold, #c9a227); box-shadow: 0 0 0 2px var(--gold-pale, #f6ecd2); vertical-align: middle; }
 .editor-shell .set-tabs { margin-bottom: 18px; }
-.editor-shell .row-select { flex: 0 0 auto; width: 15px; height: 15px; accent-color: #6f7f63; }
+.editor-shell .row-select { flex: 0 0 auto; width: 15px; height: 15px; accent-color: #5d6f52; }
 .editor-shell .status-banner { margin: 0 0 16px; padding: 11px 14px; color: #8a4338; background: #fbf0ec; border: 1px solid #e6c8be; border-radius: 8px; font-size: 12px; }
 .editor-shell .set-tab.is-active { color: #fff; background: var(--ink); border-color: var(--ink); }
 .editor-shell .guided-status { color: var(--green-dark); font-size: 12px; min-height: 1em; }

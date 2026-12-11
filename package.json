@@ -21,6 +21,7 @@
     "snapshot-game-capabilities": "node tools/snapshot-game-capabilities.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/drawflow": "^0.0.12",
     "@types/node": "^24.0.0",

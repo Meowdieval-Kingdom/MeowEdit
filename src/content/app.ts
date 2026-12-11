@@ -958,7 +958,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       SECTION_LABELS[section] + "</button>").join("") + "</div></section>" +
     '<section class="set-group"><h2>Your content</h2><div class="guided-actions set-tabs">' + dashboardTabs + "</div>" +
     tabContent + "</section>" +
-    '<input id="dashboard-import-file" class="visually-hidden" type="file" accept=".json,.zip,application/json,application/zip">' +
+    '<input id="dashboard-import-file" class="visually-hidden" type="file" aria-label="Import JSON or ZIP file" accept=".json,.zip,application/json,application/zip">' +
     '<p class="guided-status" data-status>' + escapeHtml(state.status) + "</p></div></main>";
   writeSession(state);
 
