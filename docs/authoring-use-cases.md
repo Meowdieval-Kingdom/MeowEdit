@@ -75,6 +75,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | D12 | Multi-speaker moments | Empty headline uses the active speaker's name; speakers split left/right | `headline`, `speakers.I.side` | **[done]** |
 | D13 | Inline line tags | Guided Lines step documents inline tags (e.g. speed) | Tags preserved in text | **[partial]** tags work in game; editor surfaces them mainly as documentation + fields |
 | D14 | Segment VFX | VFX picker from the dialogue VFX catalog on segments; loop until `vfx:"none"`/idle reset | Same | **[done]** in MeowEdit (runtime playback is Kingdom-side) |
+| D15 | Guided moment navigation + broken routes | Previous/Next moment buttons in the guided heading; graph routes to missing moments are marked broken | Moment list + graph | **[done]** (ADR-0004 Batch 3) |
 
 ---
 

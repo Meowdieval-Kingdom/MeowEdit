@@ -125,12 +125,14 @@ function renderNodeHtml(record: DialogueRecord, node: DialogueNode, index: numbe
   const isStart = node.id === record.sequence.startNodeId;
   const routes = dialogueActionsForNode(record.sequence, node);
   const title = dialogueMomentName(record.sequence, node);
-  const routeMarkup = routes.map((route, routeIndex) =>
-    '<div class="dialogue-graph-route" data-route-index="' + routeIndex + '">' +
-    '<span class="dialogue-graph-route-mark" aria-hidden="true"></span>' +
-    '<span class="dialogue-graph-route-label" data-route-label-node="' + escapeHtml(node.id) + '" data-route-label-index="' + routeIndex + '">' +
-    escapeHtml(route.label || "Continue") + '</span></div>'
-  ).join("");
+  const routeMarkup = routes.map((route, routeIndex) => {
+    const broken = !!route.targetNodeId && !record.sequence.nodes.some(candidate => candidate.id === route.targetNodeId);
+    return '<div class="dialogue-graph-route' + (broken ? " is-broken" : "") + '" data-route-index="' + routeIndex + '"' +
+      (broken ? ' data-broken-route="true" title="Target moment is missing"' : "") + '>' +
+      '<span class="dialogue-graph-route-mark" aria-hidden="true"></span>' +
+      '<span class="dialogue-graph-route-label" data-route-label-node="' + escapeHtml(node.id) + '" data-route-label-index="' + routeIndex + '">' +
+      escapeHtml(route.label || "Continue") + '</span></div>';
+  }).join("");
   const speakerNames = node.speakers.map(speaker => speaker.displayName || speaker.unitId).filter(Boolean).join(" & ");
   const text = node.segments[0]?.text ?? "";
   const extraLines = node.segments.length - 1;

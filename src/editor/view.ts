@@ -1053,7 +1053,13 @@ function renderGuidedDialogueEditor(
   return '<main class="workspace-main guided-editor' + ([0, 1, 2].includes(step) ? ' is-writing' : '') + '">' +
     renderGuidedEditorHeader("Dialogue", displayTitle, returnState, helpVisible) +
     '<section class="guided-step-screen" aria-labelledby="workflow-screen-title">' +
-    '<div class="guided-step-heading"><span>Moment ' + String(nodeIndex + 1) + ' of ' + record.sequence.nodes.length + (isStartNode ? ' · Start node' : '') + '</span><h1 id="workflow-screen-title">' + steps[step] + '</h1></div>' +
+    '<div class="guided-step-heading"><span>Moment ' + String(nodeIndex + 1) + ' of ' + record.sequence.nodes.length + (isStartNode ? ' · Start node' : '') + '</span><h1 id="workflow-screen-title">' + steps[step] + '</h1>' +
+    (record.sequence.nodes.length > 1
+      ? '<div class="guided-moment-nav">' +
+        actionButton("select-node", "← Previous moment", "text-button", record.sequence.nodes[nodeIndex - 1] ? ' data-node-id="' + escapeHtml(record.sequence.nodes[nodeIndex - 1].id) + '"' : " disabled") +
+        actionButton("select-node", "Next moment →", "text-button", record.sequence.nodes[nodeIndex + 1] ? ' data-node-id="' + escapeHtml(record.sequence.nodes[nodeIndex + 1].id) + '"' : " disabled") +
+        '</div>'
+      : "") + '</div>' +
     screen +
     '</section>' +
     '<p class="guided-keyboard-hint help-copy">Enter continues · Shift+Enter adds a line break</p>' +

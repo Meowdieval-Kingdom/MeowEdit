@@ -1710,6 +1710,8 @@ body { color: var(--ink); background: var(--canvas); }
 .dialogue-graph-route { height: 32px; display: flex; align-items: center; gap: 7px; min-width: 0; border-top: 1px solid #efefe9; }
 .dialogue-graph-route-mark { flex: 0 0 auto; width: 6px; height: 6px; background: #a1a894; border-radius: 50%; }
 .dialogue-graph-route-label { min-width: 0; overflow: hidden; color: #555e4e; font-size: 10px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dialogue-graph-route.is-broken .dialogue-graph-route-mark { background: #b0563f; }
+.dialogue-graph-route.is-broken .dialogue-graph-route-label { color: #b0563f; text-decoration: underline dashed; text-underline-offset: 2px; }
 .dialogue-node-graph .drawflow .drawflow-node.meow-dialogue-node .inputs { position: absolute; top: 50%; left: -8px; width: 0; }
 .dialogue-node-graph .drawflow .drawflow-node.meow-dialogue-node .input,
 .dialogue-node-graph .drawflow .drawflow-node.meow-dialogue-end .input { position: relative; top: -9px; left: -9px; width: 18px; height: 18px; margin: 0; background: #f7f7f0; border: 2px solid #6f7f5b; box-shadow: 0 0 0 3px rgba(255,254,250,.8); cursor: crosshair; }
@@ -1738,6 +1740,8 @@ body { color: var(--ink); background: var(--canvas); }
 .dialogue-graph-hint { margin: 7px 0 0; color: #8b8f84; font-size: 10px; }
 .guided-step-screen { max-width: 790px; min-height: 315px; padding: 8px 0 26px; }
 .guided-step-heading { margin-bottom: 17px; }
+.guided-moment-nav { display: flex; gap: 14px; margin-top: 8px; }
+.guided-moment-nav .text-button[disabled] { opacity: .45; cursor: default; }
 .guided-step-heading > span { color: #777b72; font-size: 10px; }
 .guided-step-heading h1 { margin: 4px 0 0; color: #292c26; font: 650 25px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: -.025em; }
 .guided-step-screen .guided-intro { margin-bottom: 14px; color: #686d64; font-size: 12px; }

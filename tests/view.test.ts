@@ -278,6 +278,19 @@ describe("editor rendering", () => {
     expect(html).toContain('data-action="open-full-editor"');
   });
 
+  it("offers previous and next moment navigation in guided dialogue", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "dialogue";
+    workspace.selectedKey = workspace.dialogues[0].key;
+    const sequence = workspace.dialogues[0].sequence;
+    sequence.nodes.push({ ...sequence.nodes[0], id: "moment-2", headline: "Second", actions: [] });
+    workspace.activeNodeId = sequence.nodes[0].id;
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
+    expect(html).toContain("← Previous moment");
+    expect(html).toContain('data-node-id="moment-2"');
+    expect(html).toContain("Next moment →");
+  });
+
   it("exposes the quest node narrator unit in guided and advanced authoring", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";

@@ -119,6 +119,18 @@ describe("interactive dialogue graph wiring", () => {
     }
   });
 
+  it("marks routes to missing moments as broken in the graph", () => {
+    const container = document.createElement("div");
+    const record = dialogueFixture();
+    record.sequence.nodes[0].actions = [
+      { label: "Gone", targetNodeId: "missing-moment" }
+    ];
+    mountDialogueGraph(container, record, "opening", { onRouteChange: () => undefined, onNodeMoved: () => undefined });
+    const broken = container.querySelector('[data-broken-route="true"]');
+    expect(broken).not.toBeNull();
+    expect(broken!.getAttribute("title")).toBe("Target moment is missing");
+  });
+
   it("connects the guaranteed Continue route to Close dialogue and rejects invalid plugs", () => {
     const container = document.createElement("div");
     const record = dialogueFixture();
