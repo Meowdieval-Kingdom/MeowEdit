@@ -278,6 +278,31 @@ describe("editor rendering", () => {
     expect(html).toContain('data-action="open-full-editor"');
   });
 
+  it("shows German locale extra editors only in advanced mode", () => {
+    const workspace = workspaceFixture();
+    workspace.selectedType = "quest";
+    workspace.selectedKey = workspace.quests[0].key;
+    const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
+    expect(advanced).toContain('data-bind="locales.de.definition.title"');
+    expect(advanced).toContain('data-bind="locales.de.definition.description"');
+    expect(advanced).toContain("German (de)");
+    const guided = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "guided" });
+    expect(guided).not.toContain("locales.de.");
+
+    const missionWorkspace = workspaceFixture();
+    missionWorkspace.selectedType = "mission";
+    missionWorkspace.selectedKey = missionWorkspace.missions[0].key;
+    const missionAdvanced = renderApp(missionWorkspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
+    expect(missionAdvanced).toContain('data-bind="locales.de.name"');
+    expect(missionAdvanced).toContain('data-bind="locales.de.description"');
+
+    const dialogueWorkspace = workspaceFixture();
+    dialogueWorkspace.selectedType = "dialogue";
+    dialogueWorkspace.selectedKey = dialogueWorkspace.dialogues[0].key;
+    const dialogueAdvanced = renderApp(dialogueWorkspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
+    expect(dialogueAdvanced).toContain('data-bind="locales.de.nodes.0.segments.0.text"');
+  });
+
   it("offers previous and next moment navigation in guided dialogue", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "dialogue";

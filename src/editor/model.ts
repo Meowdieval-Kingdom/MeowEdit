@@ -201,6 +201,16 @@ export interface ArmyCellBlessingPick {
   baneCells: Array<{ x: number; y: number }>;
 }
 
+/**
+ * Localized variants preserved through the editor, keyed by draft field path
+ * (quest: "definition.title"; dialogue: "nodes.0.segments.1.text";
+ * mission: "floors.0.nodes.2.label"; workspace shop pools: "shopPools.<id>.name").
+ * The default-language text stays in the plain record fields; translations live
+ * here and merge back on save/export. Edited only through Advanced-mode extra
+ * inputs (see ADR-0007) — externally authored locales survive round-trips.
+ */
+export type RecordLocales = Record<string, Record<string, string>>;
+
 export interface ArmyRecord {
   key: string;
   id: string;
@@ -212,6 +222,7 @@ export interface ArmyRecord {
   blessingIds: string[];
   cellBlessingPicks?: ArmyCellBlessingPick[];
   hidden?: boolean;
+  locales?: RecordLocales;
 }
 
 export type AdventureNodeKind = "Start" | "Battle" | "Reward" | "Boss" | "Quest" | "Shop" | "End";
@@ -347,6 +358,7 @@ export interface MissionRecord {
   events: MissionEvent[];
   settings: MissionSettings;
   hidden?: boolean;
+  locales?: RecordLocales;
 }
 
 export interface ArmyCatalogLevel {
@@ -422,6 +434,7 @@ export interface QuestRecord {
   /** True when the structured draft had no authored kill-count objective. */
   killCountWasNull?: boolean;
   hidden?: boolean;
+  locales?: RecordLocales;
 }
 
 export interface DialogueRecord {
@@ -429,6 +442,7 @@ export interface DialogueRecord {
   sequenceIdAuto?: boolean;
   sequence: DialogueSequence;
   hidden?: boolean;
+  locales?: RecordLocales;
 }
 
 export interface Workspace {
@@ -442,6 +456,8 @@ export interface Workspace {
   activeNodeId: string | null;
   /** Reusable shop pools defined for this set. */
   shopPools?: ShopPoolDefinition[];
+  /** Localized variants for workspace-level fields (shop pool names), keyed as on records. */
+  locales?: RecordLocales;
   setHidden?: boolean;
   /** Preview-only index of the current line inside a multi-line moment. */
   previewLineIndex?: number;

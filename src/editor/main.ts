@@ -654,6 +654,24 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   if (!path || !documentValue) return;
   const value = fieldValue(element);
   const dialogue = currentDialogue();
+  if (path.startsWith("locales.")) {
+    const record = (dialogue ?? documentValue) as { locales?: Record<string, Record<string, string>> };
+    const [, locale, ...fieldParts] = path.split(".");
+    const fieldPath = fieldParts.join(".");
+    if (locale && fieldPath && typeof value === "string") {
+      record.locales ??= {};
+      record.locales[fieldPath] ??= {};
+      if (value) record.locales[fieldPath][locale] = value;
+      else delete record.locales[fieldPath][locale];
+      saveWorkspace();
+      const saveButton = root!.querySelector<HTMLButtonElement>('[data-action="save-package"]');
+      if (saveButton) saveButton.disabled = false;
+      if (workspace.selectedType && workspace.selectedKey)
+        mountOptions?.onRecordEdited?.(workspace.selectedType, workspace.selectedKey);
+      syncDraft();
+    }
+    return;
+  }
   const previousSequenceId = dialogue?.sequence.sequenceId;
   const automaticSequenceId = dialogue?.sequenceIdAuto && path === "nodes.0.editorLabel" && typeof value === "string"
     ? uniqueId(value, workspace.dialogues.filter(item => item.key !== dialogue.key).map(item => item.sequence.sequenceId), "new-dialogue")

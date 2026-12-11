@@ -98,6 +98,25 @@ describe("editor", () => {
     await vi.waitFor(() => expect(document.querySelector(".army-grid-placement")!.getAttribute("title")).toContain("Cell 2, 1"));
   });
 
+  it("edits a German locale variant in advanced mode and syncs it into the draft", async () => {
+    const draft = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
+    const { mountEditor } = await import("../src/editor/main");
+    mountEditor({
+      setId: "editor-set", draft, capabilities, selected: { section: "quests", index: 0 },
+      forceMode: "full",
+      onSave: vi.fn(), onDraftChange: vi.fn(), onBack: vi.fn()
+    });
+    const deInput = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLInputElement>('[data-bind="locales.de.definition.title"]');
+      if (!el) throw new Error("locale input not rendered");
+      return el;
+    });
+    deInput.value = "Ein neuer Titel";
+    deInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(draft.quests[0].title.locales.de).toBe("Ein neuer Titel");
+    expect(document.querySelector<HTMLButtonElement>('[data-action="save-package"]')!.disabled).toBe(false);
+  });
+
   it("adds, retargets and removes mission event conditions", async () => {
     const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
     const { mountEditor } = await import("../src/editor/main");

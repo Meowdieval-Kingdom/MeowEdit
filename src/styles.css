@@ -1283,6 +1283,8 @@ body { color: var(--ink); background: var(--canvas); }
 .field input::placeholder, .field textarea::placeholder { color: #8b8d84; }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: #7a8968; outline: 2px solid rgba(113,130,92,.16); }
 .field-hint { color: #767a71; font-size: 11px; line-height: 1.4; }
+.locale-extra { margin-top: 2px; }
+.locale-extra > summary { color: #5f655c; font-size: 11px; font-weight: 600; cursor: pointer; }
 .inline-hint {
   min-height: 54px; display: flex; align-items: center; padding: 10px 12px;
   color: #5f655b; background: #f0efe9; border-left: 2px solid #a58a56;

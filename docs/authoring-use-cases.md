@@ -54,6 +54,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | G22 | Set-level validation issues | Listed in dashboard and block Publish; Fix flashes the set heading (their owning section) | Same | **[done]** anchored to the set heading; no single field owns them |
 | G23 | Load-time compatibility repairs | Silent repairs are surfaced as a warning instead of appearing without explanation | Same | **[done]** |
 | G24 | Publish confidence | Publish button state reflects validity + role rights, with the disabled reason in its title; tester-progress warning on publish | Same | **[done]** |
+| G25 | Locale variants (secondary) | Variants round-trip losslessly through load/save/import/export; Advanced-only “German (de)” extra inputs on quest/mission texts and dialogue lines; Guided shows no locale controls | Same extras in Advanced | **[done]** (ADR-0007) |
 
 ---
 

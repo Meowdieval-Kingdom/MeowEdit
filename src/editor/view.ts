@@ -104,6 +104,13 @@ function textAreaField(label: string, path: string, value: unknown, hint = "", r
     '</label>';
 }
 
+/** Secondary locale editor (Advanced only): edits the preserved `de` variant of one field. */
+function localeExtraInput(locales: Record<string, Record<string, string>> | undefined, fieldPath: string): string {
+  return '<details class="locale-extra"><summary>German (de)</summary>' +
+    inputField("Deutsch (de)", "locales.de." + fieldPath, locales?.[fieldPath]?.de ?? "", { placeholder: "Optional German text" }) +
+    "</details>";
+}
+
 function selectField(
   label: string,
   path: string,
@@ -598,7 +605,8 @@ function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): str
 function renderSegment(
   node: DialogueNode,
   segmentIndex: number,
-  nodeIndex: number
+  nodeIndex: number,
+  locales?: Record<string, Record<string, string>>
 ): string {
   const segment = node.segments[segmentIndex];
   const options: Array<[string, string]> = [["", "Narration"]];
@@ -620,6 +628,7 @@ function renderSegment(
     selectField("Who speaks?", "nodes." + nodeIndex + ".segments." + segmentIndex + ".speakerIds", segment.speakerIds.join(","), options, "Select both speakers for a shared or interrupted line.", true) +
     textAreaField("Line", "nodes." + nodeIndex + ".segments." + segmentIndex + ".text", segment.text, "", 3) +
     '</div>' +
+    localeExtraInput(locales, "nodes." + nodeIndex + ".segments." + segmentIndex + ".text") +
     '<details class="performance-details"><summary>Performance · speed, face, animation</summary>' +
     performanceControls("nodes." + nodeIndex + ".segments." + segmentIndex, segment,
       { speed: true, face: true, anim: true, idle: true }) +
@@ -699,7 +708,7 @@ function renderDialogueNodeEditor(
       '<div class="section-heading"><div><h2>Write the lines</h2><p class="help-copy">Each line appears on its own and advances with a Continue button. Keep lines with the same narrator in one moment; start a new moment when a different character speaks. Named choices belong on the last line of a moment.</p></div>' +
       actionButton("add-segment", "＋ Add line", "button button-small", ' data-node-index="' + nodeIndex + '"') +
       '</div>' +
-      (node.segments.length ? node.segments.map((_, index) => renderSegment(node, index, nodeIndex)).join("") : '<div class="soft-empty">Add a line to start this node.</div>') +
+      (node.segments.length ? node.segments.map((_, index) => renderSegment(node, index, nodeIndex, record.locales)).join("") : '<div class="soft-empty">Add a line to start this node.</div>') +
       '</div>';
   }
 
@@ -2180,6 +2189,7 @@ function renderMissionEditor(
   const identity = '<section class="mission-identity" id="mission-basics">' + inputField("Mission name", "name", mission.name, { placeholder: "The Willow Road" }) +
     checkboxField("Hidden from player list", "hidden", mission.hidden === true, "Published but omitted from the mission picker.") +
     textAreaField("Short description", "description", mission.description, "Shown in the game mission picker once that screen is connected.", 2) +
+    (mode === "full" ? localeExtraInput(mission.locales, "name") + localeExtraInput(mission.locales, "description") : "") +
     (mode === "full" ? inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true }) : '<details class="advanced-rule-disclosure"><summary>Advanced · stable ID</summary>' + inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true, hint: "Generated automatically; referenced by game saves." }) + '</details>') +
     '</section>';
   const guidedNameField = inputField("Mission name", "name", mission.name, { placeholder: "The Willow Road" })
@@ -2466,8 +2476,10 @@ function renderQuestEditor(
       '<div class="form-grid two">' +
       inputField("Quest ID (system managed)", "definition.id", quest.id, { readOnly: true, hint: "Generated automatically; cannot be changed." }) +
       inputField("Quest title", "definition.title", quest.title, { placeholder: "A clear, short title" }) +
+      localeExtraInput(record.locales, "definition.title") +
       checkboxField("Hidden from player list", "hidden", record.hidden === true, "Published but omitted from quest selection.") +
       textAreaField("Quest Log description", "definition.description", quest.description, "Shown while the player tracks the objective.", 3) +
+      localeExtraInput(record.locales, "definition.description") +
       '</div></div><div class="form-block"><div class="section-heading"><div><h2>Where and when it appears</h2></div></div>' +
       '<div class="form-grid three">' +
       selectField("Quest source", "definition.sourceKind", quest.sourceKind, [["QuestGiver", "Quest giver"], ["Letter", "Letter"], ["Item", "Item"]], "", true) +

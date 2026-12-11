@@ -26,6 +26,19 @@ import {
 const text = (value: { default?: string } | undefined): string => value?.default ?? "";
 const ref = (value: { id?: string } | undefined): string => value?.id ?? "";
 
+type LocaleMap = Record<string, Record<string, string>>;
+
+/** Copies authored locale variants (e.g. draft `locales.de`) into the workspace sidecar. */
+function collectLocales(target: LocaleMap, path: string, value: { locales?: Record<string, string> } | undefined): void {
+  const entries = Object.entries(value?.locales ?? {}).filter(([, entry]) => typeof entry === "string" && entry.length > 0);
+  if (entries.length) target[path] = Object.fromEntries(entries);
+}
+
+/** Rebuilds a localized draft value from the plain editor text plus preserved variants. */
+function localizedWith(source: { locales?: LocaleMap } | undefined, path: string, plain: string): { default: string; locales: Record<string, string> } {
+  return { default: plain, locales: { ...(source?.locales?.[path] ?? {}) } };
+}
+
 function decisionOf(decision: DialogueDecision | undefined): import("./model").DialogueDecision | undefined {
   if (!decision || !decision.id && !decision.outcomeId) return undefined;
   return {
@@ -74,9 +87,23 @@ export function draftToWorkspace(
   selected?: { section: string; index: number }
 ): Workspace {
   const dialogues: DialogueRecord[] = draft.dialogues.map(doc => {
+    const locales: LocaleMap = {};
+    doc.nodes.forEach((node, nodeIndex) => {
+      collectLocales(locales, `nodes.${nodeIndex}.headline`, node.headline);
+      node.speakers.forEach((speaker, speakerIndex) =>
+        collectLocales(locales, `nodes.${nodeIndex}.speakers.${speakerIndex}.displayName`, speaker.displayName));
+      node.segments.forEach((segment, segmentIndex) =>
+        collectLocales(locales, `nodes.${nodeIndex}.segments.${segmentIndex}.text`, segment.text));
+      node.actions.forEach((action, actionIndex) => {
+        collectLocales(locales, `nodes.${nodeIndex}.actions.${actionIndex}.label`, action.label);
+        collectLocales(locales, `nodes.${nodeIndex}.actions.${actionIndex}.decision.label`, action.meowEdit?.decision?.label);
+        collectLocales(locales, `nodes.${nodeIndex}.actions.${actionIndex}.decision.outcomeLabel`, action.meowEdit?.decision?.outcomeLabel);
+      });
+    });
     return {
       key: doc.sequenceId, sequenceIdAuto: false,
       hidden: doc.hidden,
+      ...(Object.keys(locales).length ? { locales } : {}),
       sequence: {
         schemaVersion: 1,
         sequenceId: doc.sequenceId,
@@ -149,9 +176,27 @@ export function draftToWorkspace(
       ...(doc.speakerIdleAnim ? { speakerIdleAnim: doc.speakerIdleAnim } : {}),
       ...(doc.speakerAnimSpeed ? { speakerAnimSpeed: doc.speakerAnimSpeed } : {})
     };
+    const locales: LocaleMap = {};
+    collectLocales(locales, "definition.title", doc.title);
+    collectLocales(locales, "definition.description", doc.description);
+    collectLocales(locales, "definition.speakerName", doc.speakerName);
+    collectLocales(locales, "definition.offerText", doc.offerText);
+    collectLocales(locales, "definition.activeText", doc.activeText);
+    collectLocales(locales, "definition.acceptLabel", doc.acceptLabel);
+    collectLocales(locales, "definition.declineLabel", doc.declineLabel);
+    collectLocales(locales, "extension.timer.counterLabel", ext.timer?.counterLabel);
+    (ext.timer?.completionEffects ?? []).forEach((effect, i) =>
+      collectLocales(locales, `extension.timer.completionEffects.${i}.label`, effect.label));
+    (ext.completionEffects ?? []).forEach((effect, i) =>
+      collectLocales(locales, `extension.completionEffects.${i}.label`, effect.label));
+    (ext.fetchItems ?? []).forEach((item, i) =>
+      collectLocales(locales, `extension.fetchItems.${i}.displayName`, item.displayName));
+    (ext.battleTargets ?? []).forEach((target, i) =>
+      collectLocales(locales, `extension.battleTargets.${i}.label`, target.label));
     return {
       key: doc.id, idAuto: false, definition,
       hidden: doc.hidden,
+      ...(Object.keys(locales).length ? { locales } : {}),
       extraDialogueLinks: {
         offer: (ext.dialogueLinks?.offer ?? []).map(item => item.id).filter(Boolean),
         active: (ext.dialogueLinks?.active ?? []).map(item => item.id).filter(Boolean),
@@ -201,9 +246,12 @@ export function draftToWorkspace(
   });
 
   const armies: ArmyRecord[] = draft.armies.map(doc => {
+    const locales: LocaleMap = {};
+    collectLocales(locales, "name", doc.name);
     return {
       key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), previewFloor: 1,
       hidden: doc.hidden,
+      ...(Object.keys(locales).length ? { locales } : {}),
       units: doc.units.map((unit, index) => ({
         id: `placement-${index}`, unitId: ref(unit.unitId),
         x: unit.x, y: unit.y, spellIds: unit.spellIds.map(item => item.id)
@@ -218,9 +266,16 @@ export function draftToWorkspace(
     };
   });
 
-  const missions: MissionRecord[] = draft.missions.map(doc => ({
+  const missions: MissionRecord[] = draft.missions.map(doc => {
+    const locales: LocaleMap = {};
+    collectLocales(locales, "name", doc.name);
+    collectLocales(locales, "description", doc.description);
+    doc.floors.forEach((floor, floorIndex) => floor.nodes.forEach((node, nodeIndex) =>
+      collectLocales(locales, `floors.${floorIndex}.nodes.${nodeIndex}.label`, node.label)));
+    return {
     key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), description: text(doc.description),
     hidden: doc.hidden,
+    ...(Object.keys(locales).length ? { locales } : {}),
     boardPreviewUnitId: ref(doc.boardPreviewUnitId),
     questIds: doc.questIds.map(item => item.id),
     floors: doc.floors.map(floor => ({
@@ -274,7 +329,11 @@ export function draftToWorkspace(
       blessingsEnabled: doc.settings.blessingsEnabled ?? true,
       restoreArmyAfterLoss: doc.settings.restoreArmyAfterLoss ?? true
     }
-  }));
+    };
+  });
+
+  const shopLocales: LocaleMap = {};
+  for (const pool of draft.set.shopPools ?? []) collectLocales(shopLocales, `shopPools.${pool.id}.name`, pool.name);
 
   const sections: Array<{ section: string; key?: string; type: Workspace["selectedType"] }> = [
     { section: "dialogues", key: selected?.section === "dialogues" ? dialogues[selected.index]?.key : undefined, type: "dialogue" },
@@ -297,6 +356,7 @@ export function draftToWorkspace(
       ...(pool.exactOffers ? { exactOffers: pool.exactOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price })) } : {})
     })),
     setHidden: draft.set.hidden ?? false,
+    ...(Object.keys(shopLocales).length ? { locales: shopLocales } : {}),
     selectedType: type, selectedKey: key, activeNodeId
   };
 }
@@ -316,7 +376,7 @@ export function workspaceToDraft(
   const shopPools = (workspace.shopPools ?? []).map(pool => ({
     schemaVersion: 2 as const,
     id: pool.id,
-    name: localized(pool.name),
+    name: localizedWith(workspace, `shopPools.${pool.id}.name`, pool.name),
     kinds: [...pool.kinds],
     ...(pool.exactOffers && pool.exactOffers.length
       ? { exactOffers: pool.exactOffers.map(offer => ({ kind: offer.kind, contentId: refTo(offer.contentId, "none"), price: offer.price })) }
@@ -326,27 +386,27 @@ export function workspaceToDraft(
   (draft.set as { hidden?: boolean }).hidden = workspace.setHidden === true;
   draft.dialogues = workspace.dialogues.map(record => {
     const sequence = record.sequence;
-    const nodes = sequence.nodes.map(node => {
+    const nodes = sequence.nodes.map((node, nodeIndex) => {
       const implicit = !node.actions.length;
       const actions = (implicit
         ? [{ label: node.continueLabel?.trim() || "Continue", targetNodeId: node.continueTargetNodeId ?? "", decision: undefined }]
-        : node.actions).map(action => ({
-        label: localized(action.label), targetNodeId: action.targetNodeId,
+        : node.actions).map((action, actionIndex) => ({
+        label: localizedWith(record, `nodes.${nodeIndex}.actions.${actionIndex}.label`, action.label), targetNodeId: action.targetNodeId,
         meowEdit: {
           decision: action.decision && action.decision.id
             ? {
-              id: action.decision.id, label: localized(action.decision.label),
-              outcomeId: action.decision.outcomeId, outcomeLabel: localized(action.decision.outcomeLabel)
+              id: action.decision.id, label: localizedWith(record, `nodes.${nodeIndex}.actions.${actionIndex}.decision.label`, action.decision.label),
+              outcomeId: action.decision.outcomeId, outcomeLabel: localizedWith(record, `nodes.${nodeIndex}.actions.${actionIndex}.decision.outcomeLabel`, action.decision.outcomeLabel)
             }
             : fallbackDecision(action.label || "continue"),
           defaultContinue: implicit
         }
       }));
       return {
-        id: node.id, headline: localized(node.headline),
+        id: node.id, headline: localizedWith(record, `nodes.${nodeIndex}.headline`, node.headline),
         textSpeed: node.originalTextSpeed ?? toContentSpeed(String(node.textSpeed), sequence.defaultCharactersPerSecond),
-        speakers: node.speakers.map(speaker => ({
-          id: speaker.id, unitId: namedRef(speaker.unitId), displayName: localized(speaker.displayName),
+        speakers: node.speakers.map((speaker, speakerIndex) => ({
+          id: speaker.id, unitId: namedRef(speaker.unitId), displayName: localizedWith(record, `nodes.${nodeIndex}.speakers.${speakerIndex}.displayName`, speaker.displayName),
           side: speaker.side === "right" ? "right" : "left", mood: speaker.mood,
           ...(speedToDoc(speaker.defaultSpeed) ? { defaultSpeed: speedToDoc(speaker.defaultSpeed) } : {}),
           ...(speaker.defaultFace ? { defaultFace: speaker.defaultFace } : {}),
@@ -355,8 +415,8 @@ export function workspaceToDraft(
           ...(speaker.defaultVoiceEvent ? { defaultVoiceEvent: speaker.defaultVoiceEvent } : {}),
           ...(speaker.defaultVoicePitch ? { defaultVoicePitch: speaker.defaultVoicePitch } : {})
         })),
-        segments: node.segments.map(segment => ({
-          speakerIds: [...segment.speakerIds], text: localized(segment.text),
+        segments: node.segments.map((segment, segmentIndex) => ({
+          speakerIds: [...segment.speakerIds], text: localizedWith(record, `nodes.${nodeIndex}.segments.${segmentIndex}.text`, segment.text),
           ...(speedToDoc(segment.speed) ? { speed: speedToDoc(segment.speed) } : {}),
           ...(segment.face ? { face: segment.face } : {}),
           ...(segment.anim ? { anim: segment.anim } : {}),
@@ -387,8 +447,8 @@ export function workspaceToDraft(
       return ids.map(id => namedRef(id));
     };
     return {
-      schemaVersion: 2, id: definition.id, title: localized(definition.title),
-      description: localized(definition.description), sourceKind: definition.sourceKind,
+      schemaVersion: 2, id: definition.id, title: localizedWith(record, "definition.title", definition.title),
+      description: localizedWith(record, "definition.description", definition.description), sourceKind: definition.sourceKind,
       sourceSlot: String(definition.sourceSlot ?? -1), firstFloor: definition.firstFloor,
       repeatEveryFloors: definition.repeatEveryFloors, priority: definition.priority,
       objectiveKind: definition.objectiveKind, targetNodeKind: definition.targetNodeKind,
@@ -397,9 +457,9 @@ export function workspaceToDraft(
       ...(optional(definition.itemId) ? { itemId: optional(definition.itemId) } : {}),
       ...(optional(definition.speakerUnitId) ? { speakerUnitId: optional(definition.speakerUnitId) } : {}),
       ...(definition.mapNarratorUnitId ? { mapNarratorUnitId: definition.mapNarratorUnitId } : {}),
-      speakerName: localized(definition.speakerName), offerText: localized(definition.offerText),
-      activeText: localized(definition.activeText), acceptLabel: localized(definition.acceptLabel),
-      declineLabel: localized(definition.declineLabel), autoAccept: definition.autoAccept,
+      speakerName: localizedWith(record, "definition.speakerName", definition.speakerName), offerText: localizedWith(record, "definition.offerText", definition.offerText),
+      activeText: localizedWith(record, "definition.activeText", definition.activeText), acceptLabel: localizedWith(record, "definition.acceptLabel", definition.acceptLabel),
+      declineLabel: localizedWith(record, "definition.declineLabel", definition.declineLabel), autoAccept: definition.autoAccept,
       rewardKind: definition.rewardKind,
       rewardAmount: definition.rewardAmount,
       ...(optional(definition.rewardContentId) ? { rewardContentId: optional(definition.rewardContentId) } : {}),
@@ -420,21 +480,21 @@ export function workspaceToDraft(
           payOutcomeId: refTo(ext.timer.payOutcomeId, `outcome-pay-${definition.id}`),
           waitOutcomeId: refTo(ext.timer.waitOutcomeId, `outcome-wait-${definition.id}`),
           counterId: refTo(ext.timer.counterId, `counter-${definition.id}`),
-          counterTarget: ext.timer.counterTarget, counterLabel: localized(ext.timer.counterLabel),
+          counterTarget: ext.timer.counterTarget, counterLabel: localizedWith(record, "extension.timer.counterLabel", ext.timer.counterLabel),
           countEvent: ext.timer.countEvent, paymentResource: "sardines",
           paymentAmount: ext.timer.paymentAmount, paymentCompletesImmediately: ext.timer.paymentCompletesImmediately,
-          completionEffects: ext.timer.completionEffects.map(effect => ({
-            kind: effect.kind, targetId: refTo(effect.targetId, "none"), label: localized(effect.label)
+          completionEffects: ext.timer.completionEffects.map((effect, effectIndex) => ({
+            kind: effect.kind, targetId: refTo(effect.targetId, "none"), label: localizedWith(record, `extension.timer.completionEffects.${effectIndex}.label`, effect.label)
           }))
         },
-        completionEffects: ext.completionEffects.map(effect => ({
-          kind: effect.kind, targetId: namedRef(effect.targetId), label: localized(effect.label)
+        completionEffects: ext.completionEffects.map((effect, effectIndex) => ({
+          kind: effect.kind, targetId: namedRef(effect.targetId), label: localizedWith(record, `extension.completionEffects.${effectIndex}.label`, effect.label)
         })),
-        fetchItems: ext.fetchItems.map(item => ({
-          id: item.id, displayName: localized(item.displayName), count: item.count
+        fetchItems: ext.fetchItems.map((item, itemIndex) => ({
+          id: item.id, displayName: localizedWith(record, `extension.fetchItems.${itemIndex}.displayName`, item.displayName), count: item.count
         })),
-        battleTargets: ext.battleTargets.map(target => ({
-          id: target.id, label: localized(target.label), nodeKind: target.nodeKind,
+        battleTargets: ext.battleTargets.map((target, targetIndex) => ({
+          id: target.id, label: localizedWith(record, `extension.battleTargets.${targetIndex}.label`, target.label), nodeKind: target.nodeKind,
           floorOffset: target.floorOffset, armyId: refTo(target.armyId, "none")
         })),
         killCount: ext.killCount ? {
@@ -449,7 +509,7 @@ export function workspaceToDraft(
 
   draft.armies = workspace.armies.map(record => {
     return {
-      schemaVersion: 2, id: record.id, name: localized(record.name),
+      schemaVersion: 2, id: record.id, name: localizedWith(record, "name", record.name),
       units: record.units.map(unit => ({
         unitId: refTo(unit.unitId, "none"), x: unit.x, y: unit.y,
         spellIds: unit.spellIds.map(id => refTo(id, firstSpell))
@@ -483,16 +543,16 @@ export function workspaceToDraft(
       }))
     }));
     return {
-      schemaVersion: 2, id: record.id, name: localized(record.name), description: localized(record.description),
+      schemaVersion: 2, id: record.id, name: localizedWith(record, "name", record.name), description: localizedWith(record, "description", record.description),
       boardPreviewUnitId: refTo(record.boardPreviewUnitId ?? "", "none"),
       questIds: record.questIds.map(id => refTo(id, "none")),
-      floors: record.floors.map(floor => ({
+      floors: record.floors.map((floor, floorIndex) => ({
         id: floor.id, number: floor.number, mode: floor.mode,
         questPoolMode: floor.questPoolMode, questPoolIds: floor.questPoolIds.map(id => refTo(id, "none")),
         shopPoolMode: floor.shopPoolMode, shopPoolKinds: [...floor.shopPoolKinds], shopLevel: floor.shopLevel,
         randomSettings: { ...floor.randomSettings },
-        nodes: floor.nodes.map(node => ({
-          id: node.id, label: localized(node.label), kind: node.kind, x: node.x, y: node.y,
+        nodes: floor.nodes.map((node, nodeIndex) => ({
+          id: node.id, label: localizedWith(record, `floors.${floorIndex}.nodes.${nodeIndex}.label`, node.label), kind: node.kind, x: node.x, y: node.y,
           armyId: refTo(node.armyId, "none"), questId: refTo(node.questId, "none"),
           enemyFactionId: refTo(node.enemyFactionId, firstFaction), rewardKind: node.rewardKind,
           rewardAmount: node.rewardAmount, rewardContentId: refTo(node.rewardContentId, "none"),
