@@ -11,7 +11,7 @@ work is present, but completeness/context rules are not fully confirmed, and
 the surfaces compete for space with dense inspectors/forms (mission node
 inspector historically truncated dropdowns; event dialog controls overlapped).
 
-## Decision (proposed)
+## Decision
 
 - The canvas/graph/grid is the dominant surface; the inspector is a
   subordinate column that expands only as wide as needed and collapses below

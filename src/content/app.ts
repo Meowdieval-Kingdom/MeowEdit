@@ -1881,14 +1881,14 @@ function waitForElement(container: HTMLElement, selector: string, timeoutMs = 20
 
 async function openIssueInEditor(
   container: HTMLElement, state: AppState, issuePath: string, fixIssue?: string
-): Promise<void> {
+): Promise<boolean> {
   let target: { section: DetailSection; index: number } | null = null;
   if (fixIssue) {
     const [section, index] = fixIssue.split(":");
     target = { section: section as DetailSection, index: Number(index) };
   }
   if (!target) target = locateIssueRecord(issuePath);
-  if (!target) return;
+  if (!target) return false;
   const section = target.section;
   await openClassicEditor(container, state, { section, index: target.index }, "full");
   // The editor renders after its catalog fetch resolves; wait for the field to exist.
@@ -1900,6 +1900,7 @@ async function openIssueInEditor(
   }
   if (!field) field = await waitForElement(container, ".workspace-main .advanced-editor-section, .workspace-main", 800);
   if (field) flashIssueField(field);
+  return true;
 }
 
 function renderSetView(container: HTMLElement, state: AppState): void {
@@ -1947,7 +1948,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
           : '<span class="field-hint">Read only</span>') + '</div>';
     }).join("") : '<div class="set-empty">No ' + section + " yet.</div>") + "</div>";
   const validation = issues.length
-    ? '<ul class="validation-issue-list">' + issues.slice(0, 8).map(issue => {
+    ? '<ul class="validation-issue-list">' + issues.map(issue => {
       const fix = issue.path
         ? '<button type="button" class="text-button" data-issue-path="' + escapeHtml(issue.path) + '"' +
           (issue.section && issue.entryIndex !== undefined
@@ -1991,7 +1992,9 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     '<div class="guided-actions">' +
     '<button type="button" class="button button-primary" data-save' + (state.dirty ? "" : " hidden") +
     ' title="Uploads your changes as a private draft for this set">Save draft · ' + changedCount(state) + " changed</button>" +
-    '<button type="button" class="button button-outline" data-publish title="Publishes this set to players"' +
+    '<button type="button" class="button button-outline" data-publish title="' + escapeHtml(canPublishForSet(state.setId)
+      ? (state.validation.valid ? "Publishes this set to players" : "Fix the validation issues above before publishing")
+      : "Your role cannot publish this set — editors can publish Team Missions only") + '"' +
     (canPublishForSet(state.setId) && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
     actionButtonRefreshCloud(newCloudDraftAvailable) +
     '<button type="button" class="text-button danger-text" data-discard-all' +
@@ -2089,7 +2092,12 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     exportLocal(buttonData(button.dataset.exportItem));
   }));
   container.querySelectorAll<HTMLElement>("button[data-issue-path]").forEach(button => button.addEventListener("click", () => {
-    void openIssueInEditor(container, state, button.dataset.issuePath!, button.dataset.fixIssue);
+    void openIssueInEditor(container, state, button.dataset.issuePath!, button.dataset.fixIssue).then(opened => {
+      if (!opened) {
+        const anchor = container.querySelector<HTMLElement>(".editor-heading") ?? container.querySelector<HTMLElement>(".content-validation");
+        if (anchor) flashIssueField(anchor);
+      }
+    });
   }));
   container.querySelector<HTMLElement>("[data-save]")?.addEventListener("click", () => {
     void saveDraft(state).then(() => {

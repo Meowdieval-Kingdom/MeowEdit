@@ -202,6 +202,31 @@ describe("set-view issue navigation", () => {
       expect(container.querySelector(".issue-focus-flash")!.getAttribute("data-bind")).toBe(bindPath);
   });
 
+  it("lists every validation issue instead of truncating at eight", async () => {
+    const draft = clone();
+    for (let index = 0; index < 11; index++) draft.quests.push(structuredClone(draft.quests[0]));
+    setBridgeFetch(async requestPath => respond(requestPath, draft));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector(".content-validation")).not.toBeNull());
+    expect(container.querySelectorAll(".validation-issue").length).toBeGreaterThan(8);
+  });
+
+  it("anchors a set-level issue fix to the set heading and explains a disabled publish", async () => {
+    const draft = clone();
+    draft.set.missionOrder = ["missing-mission"];
+    setBridgeFetch(async requestPath => respond(requestPath, draft));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector(".content-validation")).not.toBeNull());
+    expect(container.querySelector<HTMLButtonElement>("[data-publish]")!.title).toContain("Fix the validation issues");
+    const button = [...container.querySelectorAll<HTMLButtonElement>("button[data-issue-path]")]
+      .find(candidate => candidate.dataset.issuePath?.startsWith("set"));
+    expect(button).toBeTruthy();
+    button!.click();
+    await vi.waitFor(() => expect(container.querySelector(".editor-heading.issue-focus-flash")).not.toBeNull(), { timeout: 5000 });
+  });
+
   it("maps nested content paths onto editor data-bind paths", () => {
     const draft = clone();
     draft.missions[0].events[0].actions = [{ kind: "grant-blessings", parameters: [{ key: "ids", value: "" }] }];

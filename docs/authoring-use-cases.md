@@ -36,7 +36,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | G4 | Continue a draft after reload | Content session restores last set and Help; editor session restores mode, step and related-record return stack per set | — | **[done]** across the two local sessions |
 | G5 | Save without publishing | **Save / Upload** → Draft vN | Same button in set list | **[done]** |
 | G6 | Publish | **Publish** → warning → hash verification | Same | **[done]** |
-| G7 | Validate before publish | Plain-language issue list in the set dashboard and editor | Same list | **[partial]** schema, refs, enums, mission graph rules and dialogue structure are checked; no one-click fixes |
+| G7 | Validate before publish | Plain-language issue list in the set dashboard and editor; every issue is listed (scrollable), each with a Fix action | Same list | **[partial]** schema, refs, enums, mission graph rules and dialogue structure are checked; no one-click fixes |
 | G8 | Get help | Help toggle reveals field hints | Same toggle | **[done]** |
 | G9 | Import / export JSON or ZIP | Hidden "Import / export JSON" control in the editor area | Same | **[done]** JSON/ZIP transfer; static examples were removed |
 | G10 | Static examples | — | — | **[removed by design]** — live published sets are the reference |
@@ -51,9 +51,9 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | G19 | Context hierarchy navigation (left sidebar) | Mission → Quest → Dialogue and Army links nested under their owner; group headers open the record; quests created on a node appear under that mission immediately; active branch auto-expands and fold state persists across reload | Same sidebar | **[done]** (ADR-0003 Batch 1; unit + browser verified) |
 | G20 | Map ↔ context hover linking | Hovering a map node (quest/battle/boss) highlights its related context entry; hovering a quest/army context entry highlights its map node(s) | Same | **[done]** both directions (ADR-0003/0004; browser verified) |
 | G21 | Validation fix navigation | Issue click scrolls/focuses the nested field with a focus flash; plain-language reason codes | Same issues | **[done]** for field-level issues |
-| G22 | Set-level validation issues | Listed in dashboard and block Publish | Same | **[partial]** blocks publish but has no field highlight (no single field owns the issue) |
+| G22 | Set-level validation issues | Listed in dashboard and block Publish; Fix flashes the set heading (their owning section) | Same | **[done]** anchored to the set heading; no single field owns them |
 | G23 | Load-time compatibility repairs | Silent repairs are surfaced as a warning instead of appearing without explanation | Same | **[done]** |
-| G24 | Publish confidence | Publish button state reflects validity + role rights; tester-progress warning on publish | Same | **[done]** |
+| G24 | Publish confidence | Publish button state reflects validity + role rights, with the disabled reason in its title; tester-progress warning on publish | Same | **[done]** |
 
 ---
 

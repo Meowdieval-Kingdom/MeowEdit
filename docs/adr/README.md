@@ -10,7 +10,7 @@ Design decisions for the editor UI/UX. The feature checklist lives in
 | [0002](0002-simple-visual-system-restrained-motion.md) | Simple visual system, restrained motion, no LLM-agent tropes | Accepted |
 | [0003](0003-context-hierarchy-navigation.md) | Context hierarchy as primary navigation | Accepted |
 | [0004](0004-visual-editors-creative-surfaces.md) | Visual editors are creative surfaces; inspector is subordinate | Accepted |
-| [0005](0005-validation-publish-confidence.md) | Validation and publishing as confidence system | Proposed |
+| [0005](0005-validation-publish-confidence.md) | Validation and publishing as confidence system | Accepted |
 | [0006](0006-adr-driven-incremental-redesign.md) | ADR-driven incremental redesign in confirmed batches | Accepted |
 
 New ADRs: copy the shape of an existing ADR (Context / Decision /

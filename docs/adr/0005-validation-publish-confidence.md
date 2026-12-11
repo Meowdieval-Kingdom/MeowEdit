@@ -1,6 +1,6 @@
 # ADR-0005: Validation and publishing as a confidence system
 
-Status: Proposed (2026-12-11)
+Status: Accepted (confirmed 2026-12-11; Batch 5 implemented)
 Affects matrix rows: G5–G7, G14, G16, G17, G21–G24
 
 ## Context
@@ -12,7 +12,7 @@ Remaining gaps: set-level issues block publish with no field highlight, there
 are no one-click fixes, and team writers may not yet have a clear mental model
 of drafts vs published vs who-can-publish (Team Missions exception).
 
-## Decision (proposed)
+## Decision
 
 - Publish confidence is a designed surface, not a button state: the dashboard
   and editor always answer three questions — *what is changed, is it valid,
@@ -30,7 +30,9 @@ of drafts vs published vs who-can-publish (Team Missions exception).
 
 ## Consequences
 
-- G22 stays [partial] until set-level issues get section/record anchoring.
+- G22's set-level issues now anchor to the set heading (Fix flashes it instead
+  of doing nothing) and the dashboard lists every issue in a scrollable panel
+  instead of truncating at eight.
 - Publish-gating tests (validity × role) remain the executable contract.
 
 ## Alternatives considered
