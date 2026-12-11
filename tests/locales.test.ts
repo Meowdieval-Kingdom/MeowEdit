@@ -40,15 +40,18 @@ describe("locale preservation through the editor boundary", () => {
 
     const out = structuredClone(draft);
     workspaceToDraft(out, workspace, caps);
-    expect(out.quests[0].title).toEqual(loc("Find the Key", "Finde den Schlüssel"));
-    expect(out.quests[0].offerText.locales.de).toBe("Bitte hilf.");
-    expect(out.dialogues[0].nodes[0].headline.locales.de).toBe("Älteste");
-    expect(out.dialogues[0].nodes[0].speakers[0].displayName.locales.de).toBe("Dorfälteste");
-    expect(out.dialogues[0].nodes[0].segments[0].text.locales.de).toBe("Hallo zusammen.");
-    expect(out.dialogues[0].nodes[0].actions[0].label.locales.de).toBe("Weiter");
-    expect(out.missions[0].name.locales.de).toBe("Erste Mission");
-    expect(out.missions[0].floors[0].nodes[0].label.locales.de).toBe("Start");
-    expect(out.armies[0].name.locales.de).toBe("Dorfwache");
+    const outQuest = out.quests[0]!;
+    const outNode = out.dialogues[0]!.nodes[0]!;
+    const outMission = out.missions[0]!;
+    expect(outQuest.title).toEqual(loc("Find the Key", "Finde den Schlüssel"));
+    expect(outQuest.offerText!.locales.de).toBe("Bitte hilf.");
+    expect(outNode.headline.locales.de).toBe("Älteste");
+    expect(outNode.speakers[0]!.displayName.locales.de).toBe("Dorfälteste");
+    expect(outNode.segments[0]!.text.locales.de).toBe("Hallo zusammen.");
+    expect(outNode.actions[0]!.label.locales.de).toBe("Weiter");
+    expect(outMission.name.locales.de).toBe("Erste Mission");
+    expect(outMission.floors[0]!.nodes[0]!.label.locales.de).toBe("Start");
+    expect(out.armies[0]!.name.locales.de).toBe("Dorfwache");
     const pools = (out.set as { shopPools?: Array<{ name: { locales: Record<string, string> } }> }).shopPools;
     expect(pools![0].name.locales.de).toBe("Pool DE");
   });
