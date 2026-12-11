@@ -15,7 +15,7 @@ async function expectNoSeriousA11y(page: import("@playwright/test").Page, label:
   const results = await builder.analyze();
   const blocking = results.violations.filter(violation => violation.impact === "serious" || violation.impact === "critical");
   expect(
-    blocking.map(violation => `${violation.id}: ${violation.nodes.slice(0, 3).map(node => `${node.target.join(" ")} (${node.failureSummary.split("\n").slice(-1)[0]?.trim() ?? ""})`).join("; ")}`),
+    blocking.map(violation => `${violation.id}: ${violation.nodes.slice(0, 3).map(node => `${node.target.join(" ")} (${(node.failureSummary ?? "").split("\n").slice(-1)[0]?.trim() ?? ""})`).join("; ")}`),
     `${label} serious/critical a11y violations`
   ).toEqual([]);
 }
