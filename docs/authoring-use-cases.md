@@ -9,17 +9,18 @@ Status legend: **[done]** works in the current build · **[partial]** data/field
 - **Content sets** browser: create / rename / open / (admin-gated) delete a set. Badges show Local only / Draft vN / Published.
 - **New set** → set ID and name prompts, then the set dashboard. All authoring happens in the single classic editor.
 - **Open set** → per-category list (Missions / Quests / Armies / Dialogues) with Add / Edit / Remove.
-- **Edit entry** → category editor with the **Full/Advanced** mode for full structured fields, stable IDs and registry parameters.
-- **Save / Upload** creates or updates a private draft in Neon; **Publish** makes it the latest public revision and warns that tester progress resets.
+- **Edit entry** → category editor with the **Guided** flow for authoring and the **Full/Advanced** mode for full structured fields, stable IDs and registry parameters. Per-set editor tabs and the left context hierarchy (mission → quest → dialogue, army links) stay available while editing.
+- **Save / Upload** creates or updates a private draft in Neon; **Publish** makes it the latest public revision and warns that tester progress resets. Publish rights depend on role (admin/publisher anywhere; editors Team Missions only); the set dashboard shows audit information (created / edited / published by).
 - **Help** toggle reveals `.help-copy` hints; **version** and **Sign out** sit top-right.
 
 ## 2. Personas and editing jobs
 
 - **Focused author** — Guided path only; unrelated controls stay folded or hidden.
+- **Team editor (priority persona)** — a team writer/editor working in Guided first: friendly defaults, no manual IDs, clear publish rights (editors publish to Team Missions only). Guided clarity and publish confidence are designed for this persona first.
 - **Quick editor** — opens an existing entry, changes one value in Advanced, returns to the list.
 - **Systems author** — needs IDs, availability, progress rules, effects, routes and extension fields; lives in Full/Advanced.
 - **Mission author** — chooses generated-only vs custom/mixed; only relevant steps appear.
-- **Reviewer** — needs readable summaries of configured values plus validation before Publish.
+- **Reviewer / publisher** — needs readable summaries of configured values, audit visibility (who created/edited/published) and validation before Publish.
 
 Core jobs: create without manual IDs, continue a draft, make a narrow edit, build related content without losing context, check the result, publish.
 
@@ -30,7 +31,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | # | Use case | Guided path | Advanced path | Status |
 |---|---|---|---|---|
 | G1 | Create a content set | **+ New set** → ID and name prompts → set dashboard | Set ID and name editable in set details | **[done]** |
-| G2 | Rename / delete a set | Rename button; Delete only for admin | — | **[done]** rename; **[partial]** delete (backend flag/route pending) |
+| G2 | Rename / delete a set | Rename button; Delete only for admin (`canDeleteSets`) | — | **[done]** rename; delete admin-gated |
 | G3 | Browse authored work | Set browser list with status badges | — | **[done]** |
 | G4 | Continue a draft after reload | Content session restores last set and Help; editor session restores mode, step and related-record return stack per set | — | **[done]** across the two local sessions |
 | G5 | Save without publishing | **Save / Upload** → Draft vN | Same button in set list | **[done]** |
@@ -41,6 +42,18 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | G10 | Static examples | — | — | **[removed by design]** — live published sets are the reference |
 | G11 | Toasts / save indicator | Toast region, "saved locally" in session | Same | **[done]** |
 | G12 | Mode/step keyboard flow (Enter advances, focus first field) | — | — | **[done]** (Shift+Enter keeps newlines in text areas) |
+| G13 | Team roles and publish rights | Role-aware actions: admin/publishers anywhere; editors draft in scratch + publish Team Missions only | Same gates in dashboard and editor | **[done]** roles wired end-to-end (backend accounts live) |
+| G14 | Audit visibility | Set dashboard shows created / last edited / last published by + at; record activity where the backend provides it | Same | **[partial]** set-level audit shown; per-record activity depends on backend fields |
+| G15 | Hidden sets and records | Hidden badge on records; MeowEdit still lists/edits hidden content; only unhidden mission sets enter the game picker | Same | **[done]** |
+| G16 | Cloud draft refresh | Auto-adopts a newer draft when clean; otherwise keeps local edits and shows “New cloud draft available” | Same | **[done]** |
+| G17 | Save / discard / publish gating | Save disabled until dirty; Publish auto-saves pending + set-level edits and stays gated on validity/rights; discard per record or reload authoritative draft | Same | **[done]** |
+| G18 | Editor tabs | Per-set tabs persist across reload (max 20, stable order, section+key identity); guided/advanced share one editor | Same | **[done]** |
+| G19 | Context hierarchy navigation (left sidebar) | Mission → Quest → Dialogue and Army links nested under their owner; group headers open the record; quests created on a node appear under that mission immediately | Same sidebar | **[partial]** hierarchy exists but polish/correctness under real team content needs a dedicated pass (see ADR-0003) |
+| G20 | Map ↔ context hover linking | Hovering a map node highlights its related context entry (quest/army) and vice versa intent | Same | **[partial]** quest/army-from-node linking works; needs refinement and confirmation in use (ADR-0003) |
+| G21 | Validation fix navigation | Issue click scrolls/focuses the nested field with a focus flash; plain-language reason codes | Same issues | **[done]** for field-level issues |
+| G22 | Set-level validation issues | Listed in dashboard and block Publish | Same | **[partial]** blocks publish but has no field highlight (no single field owns the issue) |
+| G23 | Load-time compatibility repairs | Silent repairs are surfaced as a warning instead of appearing without explanation | Same | **[done]** |
+| G24 | Publish confidence | Publish button state reflects validity + role rights; tester-progress warning on publish | Same | **[done]** |
 
 ---
 
@@ -58,6 +71,10 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | D8 | One-time decisions / outcomes | Choice row exposes decision ID, label and outcome ID | `decision.id/label/outcomeId/outcomeLabel` | **[done]** |
 | D9 | Switch guided ↔ advanced without losing selection | Guided editor ↔ Full/Advanced mode | — | **[done]** |
 | D10 | Dialogue-specific validation | Validation panel: start node, duplicate IDs, empty headlines, broken choice targets | Same | **[done]** |
+| D11 | Speaker Parameters | Folded per-moment panel: face, animation, speed preset, voice event/pitch, VFX (one-shot vs loop) | Same panel in Advanced | **[done]** |
+| D12 | Multi-speaker moments | Empty headline uses the active speaker's name; speakers split left/right | `headline`, `speakers.I.side` | **[done]** |
+| D13 | Inline line tags | Guided Lines step documents inline tags (e.g. speed) | Tags preserved in text | **[partial]** tags work in game; editor surfaces them mainly as documentation + fields |
+| D14 | Segment VFX | VFX picker from the dialogue VFX catalog on segments; loop until `vfx:"none"`/idle reset | Same | **[done]** in MeowEdit (runtime playback is Kingdom-side) |
 
 ---
 
@@ -78,6 +95,9 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | Q11 | Completion effects | Review → effect kind picker, target and author note | `completionEffects` rows | **[done]** |
 | Q12 | Minimum node distances | Objective step → Advanced disclosure with from/to/hops rows | `minimumNodeDistances` rows | **[done]** |
 | Q13 | Review before publish | Review step with concrete targets, reward, links, rules and effects | Full Advanced | **[done]** |
+| Q14 | ReachNode objective | Objective step: “Reach a node” with required target node kind + floor offset | `objectiveKind: ReachNode`, `targetNodeKind` | **[done]** (contract 1.2.0) |
+| Q15 | Quest-node naming | New Quest nodes read “Use Quest Name”; assigning a quest overtakes the label with its title (follows title edits); unassigned nodes read “Random Quest N” | `nodes.I.label` | **[done]** |
+| Q16 | Map narrator vs speaker | Speaker picker plus optional map narrator unit for the map miniature | `speakerUnitId`, `mapNarratorUnitId` | **[done]** |
 
 ---
 
@@ -94,6 +114,8 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | A7 | Cell-target focus (boon/bane, lanes, locked) | Blessings step → Configure cells overlay with boon/bane grids, lane and Locked | `CellBlessingPicks` cells/lane/bool | **[done]** (game-specific cell rules are not interpreted) |
 | A8 | Review lineup and loadout | Review step lists lineup, spells and blessings | — | **[done]** |
 | A9 | Refresh game catalogs | — | — | **[done]** `npm run snapshot-army-catalog` / capabilities |
+| A10 | Blessing levels in lists | Every blessing picker/offer list shows “Name · Level N”, sorted by name then level | Same | **[done]** |
+| A11 | Grouped unit pickers | Unit dropdowns sorted alphabetically by unit name, then level, then faction (all levels of a unit together) | Same | **[done]** |
 
 ---
 
@@ -108,10 +130,15 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | C5 | Routes | Connect from a node, click neighbor; one-way toggle + Disconnect in Connections list | `floors.F.routes.*` | **[done]** adjacency/reachability validated |
 | C6 | Focused node step | Node step: node picker, contextual fields, connect/remove | Advanced | **[done]** |
 | C7 | Node inspector by kind | Battle/Boss army+faction with Create Army; Quest with Create Quest; Reward; Shop offers | `armyId`, `questId`, `enemyFactionId`, `reward*`, `shopOffers` | **[done]** with return-to-mission |
-| C8 | Exact three shop offers | Shop node offers: stock mode (generated/exact), pool, item, price, max 3 | `shopOffers` rows | **[done]** |
+| C8 | Exact shop offers (1–3) | Shop node offers: stock mode (generated/exact), pool, item, price, 1–3 offers (incl. two-spell “choose one” boss shop) | `shopOffers` rows | **[done]** |
 | C9 | Quest pool + floor pools | Quests step: toggle chips for authored quests | `questIds`, `questPoolIds` | **[done]** (per-floor subset only in Advanced) |
 | C10 | Shop pools + tiers | Shops step: pool checkboxes + floor tier | `shopPoolKinds`, `shopLevel` | **[done]** |
-| C11 | Events | Review events: ID, trigger, floor, node, remove | conditions/actions parameters | **[done]** (parameters in Advanced) |
+| C11 | Events | Add event opens the event dialog (both modes): trigger, floor/node scope, conditions, actions (replace army, dialogue, grant blessings, retry/second chance) | Same dialog + parameters in Advanced | **[done]** |
+| C15 | End node | Add node → End: runs node events/dialogues, then completes the mission (result screen); no battle/shop; max 1 per floor | `kind: End` | **[done]** (contract 1.2.0) |
+| C16 | Typed event conditions | Conditions editor: typed condition kinds with per-parameter validation and add/remove rows | `conditions.I.{key,value}` | **[done]** |
+| C17 | Dialogue-only / boss-only floors | No boss-requires-battle or minimum-battle rules; all-dialogue or boss-only missions are valid | Same validation | **[done]** |
+| C18 | Grant-blessings references | Event editor uses blessing persistent IDs (32 hex) | `grant-blessings` ids parameter | **[done]** |
+| C19 | Mission map polish | Plug-drag routes, route hit areas/removal, node hover context linking | Same map | **[partial]** functional; canvas/inspector polish needs a dedicated pass (ADR-0004) |
 | C12 | Starting run / progression panels | Starting Run step: board character, resources, faction, toggles, growth settings and per-mission Sardine payout switch/base/per-floor | `settings.*`, `settings.sardinePayout*` | **[done]** |
 | C13 | Review every floor | Review step lists each floor's mode, nodes, routes and shop tier | — | **[done]** |
 | C14 | Publish / revision | Publish in set list | Same | **[done]** |
@@ -124,6 +151,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 2. Anything marked **[partial]** must have the missing control either in the guided flow or in Advanced with a clear label; if neither, it is **[missing]**.
 3. New features must keep the set layout: no second editor page, no duplicate Save/Publish, one entry at a time.
 4. Deprecated by the new layout (do **not** restore): static example import and the per-type "publish to game" button.
+5. Design decisions that change these flows are recorded as ADRs in `docs/adr/` (see ADR-0001…0006); a matrix row marked **[partial]** needs either a confirming ADR + batch or an explicit decision to leave it.
 
 ## Node editor density
 

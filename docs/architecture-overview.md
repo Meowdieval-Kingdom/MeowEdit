@@ -8,7 +8,7 @@ Companion to `authoring-use-cases.md`, `content-format.md`, and `game-integratio
 - **Neon backend** stores drafts (`content_sets`, JSONB), validates, packs, signs, and publishes immutable revisions (`published_revisions`). Public, unauthenticated endpoints serve the index and package files.
 - **Kingdom game** downloads published packages over HTTPS, verifies a canonical hash, caches them under `persistentDataPath/AdventureContent`, validates runtime references, and plays missions/dialogues from the cached package.
 - **Contract** is the shared wire format: `ContentSetDocument` (set, quests, armies, missions, dialogues, `extensions/meowedit-v1`). Hashing is canonical (sorted file paths, `path\ncontent\n`, SHA-256) in both repos.
-- **Compatibility signal** is now a semantic `contractVersion` (`1.0.0`) in `registries.json` / the capability manifest; the game validates a supported range instead of copying a hash between repos.
+- **Compatibility signal** is now a semantic `contractVersion` (`1.2.0`) in `registries.json` / the capability manifest; the game validates a supported range instead of copying a hash between repos.
 - **Runtime data model** (`DialogueSequenceDefinition`) uses `schemaVersion: 1` even though authored documents use `2`; the adapter maps 2 -> 1 at the boundary.
 
 Primary data flow:
@@ -78,7 +78,7 @@ Sorted file paths; each entry `path\ncontent\n`; SHA-256. Identical in both repo
 ### 3.3 Compatibility
 
 - `schemaVersion: 2` on all authored documents.
-- `contractVersion: "1.0.0"` in `registries.json` and the generated capability manifest.
+- `contractVersion: "1.2.0"` in `registries.json` and the generated capability manifest.
 - `minAppVersion` and `requiredCapabilities` on the set; the game checks both in `AdventureContentGate.IsSupported`.
 
 ## 4. Storage and state
