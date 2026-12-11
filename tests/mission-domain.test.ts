@@ -1,8 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { addMissionNode, connectMissionNodes, createMissionFloor, moveMissionNode, removeMissionFloor, removeMissionNode } from "../src/editor/mission-domain";
+import { addMissionNode, connectMissionNodes, createMissionEvent, createMissionFloor, createNodeMissionEvent, missingSecondChanceActions, moveMissionNode, removeMissionFloor, removeMissionNode, SECOND_CHANCE_BLESSING_IDS } from "../src/editor/mission-domain";
 import { missionFixture } from "./fixtures";
 
 describe("mission board operations", () => {
+  it("creates mission and node events with canonical defaults", () => {
+    expect(createMissionEvent("event-1")).toEqual({
+      id: "event-1", trigger: "mission-start",
+      actions: [{ kind: "replace-player-army", armyId: "" }]
+    });
+    expect(createNodeMissionEvent("e2", "Battle", 2, "battle-1").trigger).toBe("before-battle");
+    expect(createNodeMissionEvent("e3", "Boss", 1, "boss-1").trigger).toBe("before-battle");
+    expect(createNodeMissionEvent("e4", "Quest", 3, "quest-1")).toMatchObject({
+      trigger: "node-cleared", floorNumber: 3, nodeId: "quest-1", actions: []
+    });
+    expect(createNodeMissionEvent("e5", "End", 1, "end-1").trigger).toBe("node-cleared");
+  });
+
+  it("composes second-chance actions without duplicating present kinds", () => {
+    expect(missingSecondChanceActions("seq-1", new Set())).toEqual([
+      { kind: "dialogue", sequence: "seq-1", timing: "in-battle" },
+      { kind: "grant-blessings", ids: SECOND_CHANCE_BLESSING_IDS },
+      { kind: "restart-battle" }
+    ]);
+    expect(missingSecondChanceActions("seq-1", new Set(["dialogue", "restart-battle"]))).toEqual([
+      { kind: "grant-blessings", ids: SECOND_CHANCE_BLESSING_IDS }
+    ]);
+    expect(SECOND_CHANCE_BLESSING_IDS).toMatch(/^[0-9a-f]{32}\|[0-9a-f]{32}$/);
+  });
+
   it("creates authored and random floors with the expected starter content", () => {
     const authored = createMissionFloor(2, "authored", prefix => prefix + "-test");
     expect(authored.nodes.map(node => node.kind)).toEqual(["Start", "Battle", "Battle", "Boss"]);

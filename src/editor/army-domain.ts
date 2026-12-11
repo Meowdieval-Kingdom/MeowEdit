@@ -1,4 +1,5 @@
-import type { ArmyRecord, ArmyUnitPlacement } from "./model";
+import type { ArmyCatalog, ArmyRecord, ArmyUnitPlacement } from "./model";
+import { armyFootprint, armyFootprintsOverlap, canPlaceArmyLevel } from "./army-catalog";
 
 export interface ArmyPlacementMove {
   placement: ArmyUnitPlacement;
@@ -66,4 +67,40 @@ export function removeArmyUnitSpell(army: ArmyRecord, placementId: string, index
   if (!unit?.spellIds || !Number.isInteger(index) || index < 0 || index >= unit.spellIds.length) return false;
   unit.spellIds.splice(index, 1);
   return true;
+}
+
+/** Validates a set of simultaneous moves (single move or swap) against stationary units. */
+export function canApplyArmyMoves(
+  catalog: ArmyCatalog,
+  army: ArmyRecord,
+  moves: readonly ArmyPlacementMove[],
+  grid: { width: number; height: number }
+): boolean {
+  const movingIds = new Set(moves.map(move => move.placement.id));
+  const stationary = army.units.filter(unit => !movingIds.has(unit.id));
+  const proposed = moves.map(move => ({ id: move.placement.id, unitId: move.placement.unitId, x: move.x, y: move.y }));
+  for (const move of proposed) {
+    if (!canPlaceArmyLevel(stationary, catalog, move.unitId, move.x, move.y, grid)) return false;
+  }
+  for (let index = 0; index < proposed.length; index++) {
+    for (let other = index + 1; other < proposed.length; other++) {
+      if (armyFootprintsOverlap(catalog, proposed[index], proposed[other])) return false;
+    }
+  }
+  return true;
+}
+
+/** Finds the placement whose footprint covers a grid cell (drag hover/swap targeting). */
+export function armyPlacementAtCell(
+  catalog: ArmyCatalog,
+  army: ArmyRecord,
+  x: number,
+  y: number,
+  exceptId?: string
+): ArmyUnitPlacement | undefined {
+  return army.units.find(unit => {
+    if (unit.id === exceptId) return false;
+    const footprint = armyFootprint(catalog, unit.unitId);
+    return x >= unit.x && x < unit.x + footprint.width && y >= unit.y && y < unit.y + footprint.height;
+  });
 }

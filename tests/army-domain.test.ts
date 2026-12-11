@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addArmyUnit, addArmyUnitSpell, moveArmyUnit, removeArmyUnitSpell, replaceArmyUnit, type ArmyPlacementMove } from "../src/editor/army-domain";
+import { addArmyUnit, addArmyUnitSpell, armyPlacementAtCell, canApplyArmyMoves, moveArmyUnit, removeArmyUnitSpell, replaceArmyUnit, type ArmyPlacementMove } from "../src/editor/army-domain";
 import { armyFixture, catalog } from "./fixtures";
-import { armyFootprintsOverlap, canPlaceArmyLevel } from "../src/editor/army-catalog";
 
 describe("army editing operations", () => {
   it("adds a placement with an independent spell list and rejects occupied cells", () => {
@@ -34,18 +33,30 @@ describe("army editing operations", () => {
     expect(army.units[0]).toMatchObject({ x: 2, y: 0 });
   });
 
+  it("validates simultaneous moves and finds placements by covered cell", () => {
+    const army = armyFixture();
+    army.units.push({ id: "p2", unitId: "Peasants/Fighter/2", x: 1, y: 0, spellIds: [] });
+    const grid = { width: 3, height: 3 };
+    const first = army.units[0];
+    const second = army.units[1];
+    expect(canApplyArmyMoves(catalog, army, [{ placement: first, x: 2, y: 0 }], grid)).toBe(true);
+    expect(canApplyArmyMoves(catalog, army, [{ placement: first, x: 1, y: 0 }], grid)).toBe(false);
+    expect(canApplyArmyMoves(catalog, army, [
+      { placement: first, x: 1, y: 0 },
+      { placement: second, x: 0, y: 0 }
+    ], grid)).toBe(true);
+    expect(canApplyArmyMoves(catalog, army, [{ placement: first, x: 3, y: 0 }], grid)).toBe(false);
+    expect(armyPlacementAtCell(catalog, army, 1, 0)?.id).toBe("p2");
+    expect(armyPlacementAtCell(catalog, army, 1, 0, "p2")).toBeUndefined();
+    expect(armyPlacementAtCell(catalog, army, 2, 2)).toBeUndefined();
+  });
+
   it("validates a full swap before changing positions, including building footprints", () => {
     const army = armyFixture();
     army.units[0].unitId = "Peasants/Chapel/1";
     army.units.push({ id: "p2", unitId: "Peasants/Fighter/1", x: 0, y: 1, spellIds: [] });
     const grid = { width: 3, height: 3 };
-    const validateSwap = (moves: readonly ArmyPlacementMove[]) => {
-      const movingIds = new Set(moves.map(move => move.placement.id));
-      const stationary = army.units.filter(unit => !movingIds.has(unit.id));
-      const proposals = moves.map(move => ({ id: move.placement.id, unitId: move.placement.unitId, x: move.x, y: move.y }));
-      return proposals.every(move => canPlaceArmyLevel(stationary, catalog, move.unitId, move.x, move.y, grid))
-        && proposals.every((move, index) => proposals.slice(index + 1).every(other => !armyFootprintsOverlap(catalog, move, other)));
-    };
+    const validateSwap = (moves: readonly ArmyPlacementMove[]) => canApplyArmyMoves(catalog, army, moves, grid);
     expect(moveArmyUnit(army, "placement-1", 0, 1, validateSwap)).toBe(true);
     expect(army.units.map(({ x, y }) => ({ x, y }))).toEqual([{ x: 0, y: 1 }, { x: 0, y: 0 }]);
 

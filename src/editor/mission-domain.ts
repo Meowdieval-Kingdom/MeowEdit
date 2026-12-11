@@ -1,4 +1,4 @@
-import { createKey, type AdventureNodeKind, type MissionFloor, type MissionFloorMode, type MissionNode, type MissionRecord } from "./model";
+import { createKey, type AdventureNodeKind, type MissionEvent, type MissionEventAction, type MissionFloor, type MissionFloorMode, type MissionNode, type MissionRecord } from "./model";
 
 type IdFactory = (prefix: string) => string;
 
@@ -117,4 +117,36 @@ export function removeMissionFloor(mission: MissionRecord, floorId: string): boo
     }
   });
   return true;
+}
+
+/** Bulwark I + Sharpened Claws I by persistent ID, granted by second-chance events. */
+export const SECOND_CHANCE_BLESSING_IDS = "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4";
+
+/** A fresh mission-level event: fires at mission start and replaces the player army. */
+export function createMissionEvent(id: string): MissionEvent {
+  return {
+    id,
+    trigger: "mission-start",
+    actions: [{ kind: "replace-player-army", armyId: "" }]
+  };
+}
+
+/** A fresh node-scoped event: before battles, after anything else. */
+export function createNodeMissionEvent(id: string, nodeKind: AdventureNodeKind, floorNumber: number, nodeId: string): MissionEvent {
+  return {
+    id,
+    trigger: nodeKind === "Battle" || nodeKind === "Boss" ? "before-battle" : "node-cleared",
+    floorNumber,
+    nodeId,
+    actions: []
+  };
+}
+
+/** The actions a second-chance event still needs, in canonical order. */
+export function missingSecondChanceActions(sequenceId: string, presentKinds: ReadonlySet<string>): MissionEventAction[] {
+  const actions: MissionEventAction[] = [];
+  if (!presentKinds.has("dialogue")) actions.push({ kind: "dialogue", sequence: sequenceId, timing: "in-battle" });
+  if (!presentKinds.has("grant-blessings")) actions.push({ kind: "grant-blessings", ids: SECOND_CHANCE_BLESSING_IDS });
+  if (!presentKinds.has("restart-battle")) actions.push({ kind: "restart-battle" });
+  return actions;
 }

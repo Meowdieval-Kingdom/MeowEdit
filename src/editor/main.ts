@@ -25,9 +25,9 @@ import {
 import { createSeedWorkspace } from "./seed";
 import { validateWorkspace } from "./validation";
 import { compactDialogueGraph, mountDialogueGraph } from "./dialogue-graph";
-import { addArmyUnit as addArmyUnitToArmy, addArmyUnitSpell, moveArmyUnit, replaceArmyUnit, removeArmyUnitSpell, type ArmyPlacementMove } from "./army-domain";
-import { armyFootprint, armyFootprintsOverlap, armyGridSize, canPlaceArmyLevel, firstAvailableArmyCell, resolveArmyLevel, type ArmyCatalogKind } from "./army-catalog";
-import { addMissionNode, connectMissionNodes, createMissionFloor, moveMissionNode, removeMissionFloor, removeMissionNode } from "./mission-domain";
+import { addArmyUnit as addArmyUnitToArmy, addArmyUnitSpell, armyPlacementAtCell, canApplyArmyMoves, moveArmyUnit, replaceArmyUnit, removeArmyUnitSpell } from "./army-domain";
+import { armyGridSize, canPlaceArmyLevel, firstAvailableArmyCell, resolveArmyLevel, type ArmyCatalogKind } from "./army-catalog";
+import { addMissionNode, connectMissionNodes, createMissionEvent, createMissionFloor, createNodeMissionEvent, missingSecondChanceActions, moveMissionNode, removeMissionFloor, removeMissionNode } from "./mission-domain";
 import { EditorNavigationHistory, type RelatedEditorReturnContext } from "./editor-navigation";
 import { defaultEditorSession, loadEditorSession, saveEditorSession } from "./editor-session";
 import { includeArmyUnitsInRoster } from "./roster";
@@ -947,11 +947,7 @@ function addMissionEvent(): void {
   if (!mission) return;
   mission.events ??= [];
   const eventNumber = mission.events.length + 1;
-  const event = {
-    id: uniqueId("event-" + eventNumber, mission.events.map(item => item.id), "mission-event"),
-    trigger: "mission-start" as const,
-    actions: [{ kind: "replace-player-army", armyId: "" }]
-  };
+  const event = createMissionEvent(uniqueId("event-" + eventNumber, mission.events.map(item => item.id), "mission-event"));
   mission.events.push(event);
   selectedMissionEventId = event.id;
   saveWorkspace();
@@ -1206,38 +1202,14 @@ function armyCellAtPoint(clientX: number, clientY: number): { x: number; y: numb
   return undefined;
 }
 
-function canApplyArmyMoves(army: ArmyRecord, moves: readonly ArmyPlacementMove[], grid: { width: number; height: number }): boolean {
-  const movingIds = new Set(moves.map(move => move.placement.id));
-  const stationary = army.units.filter(unit => !movingIds.has(unit.id));
-  const proposed = moves.map(move => ({ id: move.placement.id, unitId: move.placement.unitId, x: move.x, y: move.y }));
-  for (const move of proposed) {
-    if (!canPlaceArmyLevel(stationary, armyCatalog, move.unitId, move.x, move.y, grid)) return false;
-  }
-  for (let index = 0; index < proposed.length; index++) {
-    for (let other = index + 1; other < proposed.length; other++) {
-      if (armyFootprintsOverlap(armyCatalog, proposed[index], proposed[other])) return false;
-    }
-  }
-  return true;
-}
-
-function armyPlacementAtCell(x: number, y: number, exceptId?: string): ArmyRecord["units"][number] | undefined {
-  const army = currentArmy();
-  return army?.units.find(unit => {
-    if (unit.id === exceptId) return false;
-    const footprint = armyFootprint(armyCatalog, unit.unitId);
-    return x >= unit.x && x < unit.x + footprint.width && y >= unit.y && y < unit.y + footprint.height;
-  });
-}
-
 function moveArmyPlacementTo(placementId: string, x: number, y: number): boolean {
   const army = currentArmy();
   const selected = army?.units.find(unit => unit.id === placementId);
   if (!army || !selected) return false;
   const grid = armyGridSize(armyCatalog, army.previewFloor, army.blessingIds);
-  const occupant = armyPlacementAtCell(x, y, selected.id);
+  const occupant = armyPlacementAtCell(armyCatalog, army, x, y, selected.id);
   const destination = occupant ? { x: occupant.x, y: occupant.y } : { x, y };
-  const moved = moveArmyUnit(army, selected.id, destination.x, destination.y, moves => canApplyArmyMoves(army, moves, grid));
+  const moved = moveArmyUnit(army, selected.id, destination.x, destination.y, moves => canApplyArmyMoves(armyCatalog, army, moves, grid));
   if (!moved) {
     showToast("That space is occupied or too small for this footprint.", "warning");
     return false;
@@ -1255,7 +1227,7 @@ function addArmyUnitAt(x: number, y: number, unitId: string): void {
   if (selectedArmyPlacementId) {
     const selected = army.units.find(unit => unit.id === selectedArmyPlacementId);
     if (selected) {
-      const moved = moveArmyUnit(army, selected.id, x, y, moves => canApplyArmyMoves(army, moves, grid));
+      const moved = moveArmyUnit(army, selected.id, x, y, moves => canApplyArmyMoves(armyCatalog, army, moves, grid));
       if (!moved) {
         showToast("That space is occupied or too small for this footprint.", "warning");
         return;
@@ -2131,13 +2103,9 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
       const floor = currentMissionFloor(mission);
       const node = floor?.nodes.find(item => item.id === selectedMissionNodeId);
       if (!mission || !floor || !node) return true;
-      const event = {
-        id: uniqueId("event-" + (mission.events.length + 1), mission.events.map(item => item.id), "mission-event"),
-        trigger: node.kind === "Battle" || node.kind === "Boss" ? "before-battle" as const : "node-cleared" as const,
-        floorNumber: floor.number,
-        nodeId: node.id,
-        actions: []
-      };
+      const event = createNodeMissionEvent(
+        uniqueId("event-" + (mission.events.length + 1), mission.events.map(item => item.id), "mission-event"),
+        node.kind, floor.number, node.id);
       mission.events.push(event);
       selectedMissionEventId = event.id;
       saveWorkspace();
@@ -2193,12 +2161,8 @@ function onMissionAction(button: HTMLButtonElement, action: string | undefined):
         ? workspace.dialogues.find(record => mission.questIds.includes(record.sequence.sequenceId))
         : undefined;
       const sequence = dialogue?.sequence.sequenceId ?? workspace.dialogues[0]?.sequence.sequenceId ?? "";
-      if (!event.actions.some(item => item.kind === "dialogue"))
-        event.actions.push({ kind: "dialogue", sequence, timing: "in-battle" });
-      if (!event.actions.some(item => item.kind === "grant-blessings"))
-        event.actions.push({ kind: "grant-blessings", ids: "ed50f643aa02496c8e0ed2d83271b3bc|7f1a7645368b4c53bec7f9545e40fed4" });
-      if (!event.actions.some(item => item.kind === "restart-battle"))
-        event.actions.push({ kind: "restart-battle" });
+      for (const action of missingSecondChanceActions(sequence, new Set(event.actions.map(item => item.kind))))
+        event.actions.push(action);
       saveWorkspace(); render(); return true;
     }
     case "mission-remove-event-action": {
@@ -3102,7 +3066,8 @@ root.addEventListener("pointermove", event => {
       root!.querySelectorAll(".army-grid-placement.is-swap-target").forEach(placement => placement.classList.remove("is-swap-target"));
       const cell = armyCellAtPoint(event.clientX, event.clientY);
       if (cell) {
-        const occupant = armyPlacementAtCell(cell.x, cell.y, armyDragDraft.placementId);
+        const army = currentArmy();
+        const occupant = army ? armyPlacementAtCell(armyCatalog, army, cell.x, cell.y, armyDragDraft.placementId) : undefined;
         if (occupant) {
           Array.from(root!.querySelectorAll<HTMLElement>("[data-army-placement]")).find(placement => placement.dataset.placementId === occupant.id)?.classList.add("is-swap-target");
         } else {
