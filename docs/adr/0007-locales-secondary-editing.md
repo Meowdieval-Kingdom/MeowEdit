@@ -39,3 +39,11 @@ author in the default language, translations are a later pass.
   a model-wide refactor for a secondary surface.
 - Locale fields in Guided: rejected by the product owner ("not a first level thing").
 - Dropping variants on save: the previous behaviour; rejected as data loss.
+
+## Future consideration (backend/tactics, not MeowEdit)
+
+Per-locale downloads (backend serves a locale variant; the game re-downloads
+on locale switch to save bandwidth) are recorded as follow-up F-001 in
+[`../content-parity-followups.md`](../content-parity-followups.md). They are
+deliberately not part of this ADR: today one hash-pinned package carries all
+locales and the game renders `default` only.
