@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
-import { draftToWorkspace, workspaceToDraft } from "../src/editor/convert";
+import { draftToWorkspace, toContentSpeed, workspaceToDraft } from "../src/editor/convert";
 import { parseDialogueTags, validateDialogueTags, validatePerformanceFields, validateVoiceFields } from "../src/editor/performance";
 import { renderApp } from "../src/editor/view";
 import { validateDialogue } from "../src/editor/validation";
@@ -34,6 +34,21 @@ describe("dialogue performance", () => {
     expect(validateDialogueTags("[animspeed=zero]")).toEqual([
       'Invalid animation speed "zero". Use a positive multiplier such as 0.8 or 2.'
     ]);
+    expect(validateDialogueTags("[idleanim=Nope]").some(message => message.includes('Unknown idle animation "Nope"'))).toBe(true);
+    expect(validateDialogueTags("[speed=turbo]").some(message => message.includes('Unknown speed "turbo"'))).toBe(true);
+    expect(validateDialogueTags("[face= ]")).toEqual(["Empty [face=...] tag."]);
+    expect(validatePerformanceFields({ speed: { preset: "Nope" } })).toEqual(['Unknown speed preset "Nope".']);
+    expect(validatePerformanceFields({ speed: { charactersPerSecond: -5 } })).toEqual([
+      "Characters per second must not be negative."
+    ]);
+    expect(validatePerformanceFields({ animSpeed: -0.5 })).toEqual(["Animation speed must not be negative."]);
+  });
+
+  it("maps speed presets back to content characters-per-second", () => {
+    expect(toContentSpeed("fast", 40)).toBe(60);
+    expect(toContentSpeed("slow", 40)).toBe(20);
+    expect(toContentSpeed("default", 40)).toBe(40);
+    expect(toContentSpeed("anything", 40)).toBe(40);
   });
 
   it("validates voice events and pitch against the allowed CatSpeech list", () => {

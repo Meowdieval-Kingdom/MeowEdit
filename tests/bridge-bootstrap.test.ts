@@ -127,6 +127,59 @@ describe("Bridge bootstrap (structured-only)", () => {
     await vi.waitFor(() => expect(document.querySelector(".bridge-error")?.textContent).toContain("valid sign-in token"));
   });
 
+  it("infers admin and editor roles from legacy access flags", async () => {
+    runtime.sessionUser = { id: "legacy-admin" };
+    runtime.access = { authorized: true, canDeleteSets: true, userId: "boss-1", displayName: "  Boss  " };
+    await import("../src/bridge-bootstrap");
+    await vi.waitFor(() => expect(runtime.mountApp).toHaveBeenCalled());
+    const ctx = await import("../src/bridge-context");
+    expect(ctx.getBridgeRole()).toBe("admin");
+    expect(ctx.getBridgeDisplayName()).toBe("Boss");
+    expect(ctx.canDeleteSets()).toBe(true);
+    expect(ctx.canPublish()).toBe(true);
+
+    vi.resetModules();
+    document.body.innerHTML = '<div id="app"></div>';
+    runtime.sessionUser = { id: "legacy-editor" };
+    runtime.access = { authorized: true, userId: "ed-1", displayName: "   " };
+    runtime.mountApp.mockReset().mockImplementation(async () => undefined);
+    await import("../src/bridge-bootstrap");
+    await vi.waitFor(() => expect(runtime.mountApp).toHaveBeenCalled());
+    const editorCtx = await import("../src/bridge-context");
+    expect(editorCtx.getBridgeRole()).toBe("editor");
+    expect(editorCtx.getBridgeDisplayName()).toBeNull();
+    expect(editorCtx.canPublish()).toBe(false);
+    expect(editorCtx.canPublishForSet("team-missions")).toBe(true);
+    expect(editorCtx.canPublishForSet("character-missions")).toBe(false);
+  });
+
+  it("refreshes bridge tokens per request and fails when the token expires", async () => {
+    runtime.sessionUser = { id: "user-1" };
+    await import("../src/bridge-bootstrap");
+    await vi.waitFor(() => expect(runtime.mountApp).toHaveBeenCalled());
+    const ctx = await import("../src/bridge-context");
+    const bridgeFetch = ctx.getBridgeFetch()!;
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return { ok: true, status: 200, json: async () => ({}) };
+    }));
+    await bridgeFetch("/v1/editor/mission-sets", { method: "GET" });
+    expect(calls[0][0]).toContain("/v1/editor/mission-sets");
+    expect((calls[0][1]!.headers as Record<string, string>).Authorization).toBe("Bearer jwt-token");
+    runtime.token = null;
+    await expect(bridgeFetch("/v1/editor/mission-sets")).rejects.toThrow("sign-in expired");
+  });
+
+  it("resets the bridge and shows the error when the editor bundle fails to load", async () => {
+    runtime.sessionUser = { id: "user-1" };
+    runtime.mountApp.mockRejectedValueOnce(new Error("bundle broke"));
+    await import("../src/bridge-bootstrap");
+    await vi.waitFor(() => expect(document.querySelector(".bridge-error")?.textContent).toContain("bundle broke"));
+    const ctx = await import("../src/bridge-context");
+    expect(ctx.getBridgeUserId()).toBeNull();
+  });
+
   it("ignores a session callback that resolves after a newer sign-in has mounted the editor", async () => {
     let resumeSession!: (value: unknown) => void;
     runtime.getSession.mockImplementationOnce(() => new Promise(resolve => { resumeSession = resolve; }));
