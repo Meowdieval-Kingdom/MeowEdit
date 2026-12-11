@@ -9,12 +9,10 @@ export default defineConfig({
   // still produces diagnosable artifacts instead of a bare error line.
   retries: isCI ? 1 : 0,
   forbidOnly: isCI,
-  trace: "on-first-retry",
-  screenshot: "only-on-failure",
   reporter: isCI
     ? [["list"], ["json", { outputFile: "test-results/results.json" }], ["html", { open: "never" }]]
     : "list",
-  use: { baseURL: "http://127.0.0.1:4173", ...devices["Desktop Chrome"] },
+  use: { baseURL: "http://127.0.0.1:4173", ...devices["Desktop Chrome"], trace: "on-first-retry", screenshot: "only-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } }

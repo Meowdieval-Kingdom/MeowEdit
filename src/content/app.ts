@@ -1,7 +1,7 @@
 import "./app.css";
 import {
   canCreateSets, canDeleteSets, canEditSet, canPublish, canPublishForSet, getBridgeActions,
-  getBridgeDisplayName, getBridgeFetch, getBridgeRole, getBridgeUserId
+  getBridgeDisplayName, getBridgeFetch, getBridgeRole, getBridgeUserId, TEAM_MISSIONS_SET_ID
 } from "../bridge-context";
 import {
   createSetRequest, isDraftConflict, publishRequest, saveDraftRequest
@@ -943,7 +943,14 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>Your dashboard</h1>' +
-    "<p>Create content locally, then assign it to a set to upload it.</p></div>" +
+    "<p>Create content locally, then assign it to a set to upload it.</p>" +
+    (() => {
+      const role = getBridgeRole();
+      if (role === "editor") return '<p class="role-hint">You can edit and publish <strong>Team Missions</strong>. Other sets are draft-only for your role — a publisher or admin publishes them.</p>';
+      if (role === "publisher") return '<p class="role-hint">You can publish every set, including Team Missions.</p>';
+      if (role === "admin") return '<p class="role-hint">Admin: full access, including publishing and deleting sets.</p>';
+      return "";
+    })() + "</div>" +
     (canCreateSets() ? '<button type="button" class="button button-primary" data-new-set>+ New set</button>' : "") + '</div>' +
     notifications +
     '<section class="set-group"><h2>Create new content</h2><div class="guided-actions">' +
@@ -1947,6 +1954,14 @@ function renderSetView(container: HTMLElement, state: AppState): void {
           ? '<button type="button" class="text-button" data-edit="' + section + ":" + index + '">Edit</button>'
           : '<span class="field-hint">Read only</span>') + '</div>';
     }).join("") : '<div class="set-empty">No ' + section + " yet.</div>") + "</div>";
+  const teamMissionsGuide = state.setId === TEAM_MISSIONS_SET_ID
+    && draft.missions.length === 0 && draft.quests.length === 0 && draft.armies.length === 0 && draft.dialogues.length === 0
+    ? '<section class="team-missions-guide"><h2>Start with Team Missions</h2>' +
+      "<p>This shared set is empty. A simple start: create content in the sections below, save the draft so teammates can continue it, then publish when validation is clean — it appears in the game under Team Missions.</p>" +
+      "<ol><li>Create a mission, quest, army, or dialogue below.</li>" +
+      "<li>Press <strong>Save draft</strong> to upload it for the team.</li>" +
+      "<li>Press <strong>Publish</strong> when the validation list is empty.</li></ol></section>"
+    : "";
   const validation = issues.length
     ? '<ul class="validation-issue-list">' + issues.map(issue => {
       const fix = issue.path
@@ -1987,7 +2002,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       if (role) parts.push("<p>Signed in as " + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
       return parts.join("");
     })() + "</div></div>" +
-    '<div class="guided-actions set-tabs">' + tabs + "</div>" + rows +
+    '<div class="guided-actions set-tabs">' + tabs + "</div>" + teamMissionsGuide + rows +
     '<section class="content-validation"><h2>Validation</h2>' + validation + "</section>" +
     '<div class="guided-actions">' +
     '<button type="button" class="button button-primary" data-save' + (state.dirty ? "" : " hidden") +
@@ -1999,7 +2014,8 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     actionButtonRefreshCloud(newCloudDraftAvailable) +
     '<button type="button" class="text-button danger-text" data-discard-all' +
     (state.dirty || state.pending.some(item => item.setId === state.setId) || hasUnsyncedWorkspace(state.setId) ? "" : " disabled") +
-    '>Discard all</button></div>' +
+    '>Discard all</button>' +
+    '<button type="button" class="text-button" data-copy-diagnostics title="Copies set id, role, counts, and validation codes — no content">Copy diagnostics</button></div>' +
     (showError ? '<div class="status-banner" role="alert">' + escapeHtml(state.status) + "</div>" : "") +
     '<div class="guided-status" data-status hidden></div>' +
     '<dialog class="confirm-dialog" id="discard-dialog"><form method="dialog"><h2>Discard changes in this set?</h2>' +
@@ -2099,6 +2115,25 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       }
     });
   }));
+  container.querySelector<HTMLElement>("[data-copy-diagnostics]")?.addEventListener("click", () => {
+    const diagnostics = {
+      setId: state.setId,
+      role: getBridgeRole(),
+      appVersion: APP_VERSION,
+      draftVersion: state.draftVersion ?? null,
+      counts: {
+        missions: draft.missions.length, quests: draft.quests.length,
+        armies: draft.armies.length, dialogues: draft.dialogues.length
+      },
+      issues: state.validation.issues.map(issue => ({ code: reasonForIssue(issue), path: issue.path }))
+    };
+    const done = () => {
+      state.status = "Diagnostics copied — paste it into chat to report a problem.";
+      flashStatus(container, state);
+    };
+    if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2)).then(done, done);
+    else done();
+  });
   container.querySelector<HTMLElement>("[data-save]")?.addEventListener("click", () => {
     void saveDraft(state).then(() => {
       renderSetView(container, state);

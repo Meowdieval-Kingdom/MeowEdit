@@ -69,6 +69,35 @@ describe("set manager and single editor", () => {
     expect(container.textContent).not.toContain("Import examples");
   });
 
+  it("explains editor publish rights on the dashboard", async () => {
+    setBridgeState({ userId: "author-1", role: "editor", canPublish: false, canCreateSets: false, canDeleteSets: false, actions: { signOut: vi.fn() } });
+    await mountApp(container);
+    expect(container.querySelector(".role-hint")!.textContent).toContain("publish Team Missions");
+    expect(container.textContent).toContain("draft-only for your role");
+  });
+
+  it("guides an empty Team Missions set and copies content-free diagnostics", async () => {
+    const emptyTeam = emptyContentSet("team-missions", "Team Missions");
+    setBridgeFetch(async requestPath => {
+      let body: unknown = { sets: [{ setId: "team-missions", draftVersion: 1 }] };
+      if (requestPath === "/v1/editor/capabilities") body = capabilities;
+      else if (requestPath.includes("/v1/editor/mission-sets/")) body = { setId: "team-missions", draftVersion: 1, draft: emptyTeam };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="team-missions"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector(".team-missions-guide")).not.toBeNull());
+    expect(container.querySelector(".team-missions-guide")!.textContent).toContain("Start with Team Missions");
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    container.querySelector<HTMLElement>("[data-copy-diagnostics]")!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const diagnostics = JSON.parse(String(writeText.mock.calls[0][0])) as { setId: string; issues: unknown[] };
+    expect(diagnostics.setId).toBe("team-missions");
+    expect(Array.isArray(diagnostics.issues)).toBe(true);
+    await vi.waitFor(() => expect(container.querySelector("[data-status]")!.textContent).toContain("Diagnostics copied"));
+  });
+
   it("opens a set to a read-only dashboard with a single editor entry point", async () => {
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
     await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
