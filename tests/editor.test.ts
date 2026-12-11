@@ -85,6 +85,19 @@ describe("editor", () => {
     await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
   });
 
+  it("nudges the selected army placement with keyboard-accessible buttons", async () => {
+    const { mountEditor } = await import("../src/editor/main");
+    mountEditor({
+      setId: "editor-set", draft: draftWithArmy(), capabilities, selected: { section: "armies", index: 0 },
+      onSave: vi.fn(), onDraftChange: vi.fn(), onBack: vi.fn()
+    });
+    await vi.waitFor(() => expect(document.querySelector(".army-grid-placement")).not.toBeNull());
+    document.querySelector<HTMLElement>(".army-grid-placement")!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-action="nudge-army-placement"][data-dx="1"]')).not.toBeNull());
+    document.querySelector<HTMLElement>('[data-action="nudge-army-placement"][data-dx="1"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector(".army-grid-placement")!.getAttribute("title")).toContain("Cell 2, 1"));
+  });
+
   it("adds, retargets and removes mission event conditions", async () => {
     const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
     const { mountEditor } = await import("../src/editor/main");

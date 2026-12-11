@@ -861,6 +861,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .army-unit-row > button:first-child strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .army-unit-row > button:first-child small { color: #777d71; font-size: 10px; white-space: nowrap; }
 .army-unit-row.is-selected { background: #edf1e8; }
+.army-nudge { grid-column: 1 / -1; display: flex; gap: 4px; padding: 2px 4px 5px; }
+.army-nudge-button { min-width: 28px; min-height: 24px; padding: 1px 6px; color: #4c5a44; background: #fbfaf6; border: 1px solid #cfd4c4; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.army-nudge-button:hover { background: #eef2e6; border-color: #9db884; }
+.army-nudge-button:focus-visible { outline: 2px solid #7d9b63; outline-offset: 1px; }
 .army-empty { margin: 8px 0; color: #7a7f75; font-size: 12px; }
 .army-compact-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .army-compact-panels > * { min-width: 0; }

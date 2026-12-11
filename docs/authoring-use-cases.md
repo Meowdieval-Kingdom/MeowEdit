@@ -109,7 +109,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | A1 | Create / name an Army | Add Army → Name → Choose Units → Arrange Grid → Army Spells → Blessings → Review (opens the guided editor immediately) | `id`, `name` | **[done]** |
 | A2 | Pick units from catalogs | Choose Units step: unit select + lineup + add/remove | `units.I.unitId` | **[done]** levels come from the capability catalog; buildings are not exposed in structured |
 | A3 | Preview unit stats before adding | Choose Units step shows catalog description, footprint and stats | — | **[done]** with catalog portraits |
-| A4 | Arrange formation | Arrange Grid step: click-to-place/remove, footprint collision check, grid grows beyond 5 | `units.I.{x,y}` | **[done]** including drag-to-move and drag-to-swap |
+| A4 | Arrange formation | Arrange Grid step: click-to-place/remove, footprint collision check, grid grows beyond 5; selected placement can be nudged with arrow buttons (keyboard-accessible, swap-safe move) | `units.I.{x,y}` | **[done]** including drag-to-move, drag-to-swap, and lineup nudge buttons (ADR-0004 Batch 4) |
 | A5 | Per-entry spells | Choose Units step: per-lineup spell picker with remove chips | `units.I.spellIds` | **[done]** |
 | A6 | Army-wide spells / blessings / curses | Separate steps per category, All/Field filter, catalog previews and chips | `spellIds`, `blessingIds` | **[done]** with a dedicated curse catalog |
 | A7 | Cell-target focus (boon/bane, lanes, locked) | Blessings step → Configure cells overlay with boon/bane grids, lane and Locked | `CellBlessingPicks` cells/lane/bool | **[done]** (game-specific cell rules are not interpreted) |

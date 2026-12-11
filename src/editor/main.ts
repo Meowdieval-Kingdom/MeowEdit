@@ -1994,6 +1994,13 @@ function onArmyAction(button: HTMLButtonElement, action: string | undefined): bo
       if (selectedArmyPlacementId === id) selectedArmyPlacementId = null;
       saveWorkspace(); render(); return true;
     }
+    case "nudge-army-placement": {
+      const army = currentArmy();
+      const unit = army?.units.find(item => item.id === (button.dataset.placementId ?? ""));
+      if (!army || !unit) return true;
+      moveArmyPlacementTo(unit.id, unit.x + Number(button.dataset.dx ?? 0), unit.y + Number(button.dataset.dy ?? 0));
+      return true;
+    }
     case "add-army-spell": addArmyAbility("spell"); return true;
     case "add-army-blessing": addArmyAbility("blessing"); return true;
     case "add-army-curse": addArmyAbility("curse"); return true;

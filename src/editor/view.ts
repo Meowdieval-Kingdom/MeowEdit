@@ -1354,7 +1354,7 @@ function renderArmyGrid(record: ArmyRecord, size: { width: number; height: numbe
     return '<button type="button" class="army-grid-placement' + (selectedId === unit.id ? " is-selected" : "")
       + (resolved ? "" : " is-invalid") + '" data-action="select-army-placement" data-placement-id="' + escapeHtml(unit.id)
       + '" data-army-placement style="grid-column:' + (unit.x + 1) + ' / span ' + fp.width + ';grid-row:' + (unit.y + 1) + ' / span ' + fp.height
-      + '" title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title + ". Drag to move or swap positions.") + '">'
+      + '" title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title + ". Drag to move or swap positions, or use the arrow buttons in the lineup list to nudge it.") + '">'
       + (portrait ? '<img src="' + escapeHtml(portrait) + '" alt="">' : '<span class="army-unit-initial">?</span>')
       + '<strong>' + escapeHtml(name) + '</strong><small>' + (resolved
         ? (resolved.kind === "buildings" ? "Building · " : "") + 'Lv ' + (resolved.level.level ?? "?") + ' · ' + fp.width + '×' + fp.height
@@ -1369,7 +1369,15 @@ function renderArmyPlacementList(record: ArmyRecord, catalog: ArmyCatalog, selec
     return '<div class="army-unit-row' + (unit.id === selectedId ? " is-selected" : "") + (resolved ? "" : " is-invalid") + '"><button type="button" data-action="select-army-placement" data-placement-id="' + escapeHtml(unit.id) + '"><span>' + String(index + 1).padStart(2, "0") + '</span><strong>' + escapeHtml(resolved?.entity.name ?? "Unknown unit") + '</strong><small>' + (resolved
       ? (resolved.kind === "buildings" ? "Building · " : "") + 'Lv ' + (resolved.level.level ?? "?") + ' · ' + fp.width + "×" + fp.height + ' · ' + (unit.x + 1) + ',' + (unit.y + 1)
       : escapeHtml(unit.unitId) + ' · pick a unit') + '</small></button>' +
-      actionButton("remove-army-placement", "×", "icon-button", ' data-placement-id="' + escapeHtml(unit.id) + '" aria-label="Remove from army" title="Remove from army"') + '</div>';
+      actionButton("remove-army-placement", "×", "icon-button", ' data-placement-id="' + escapeHtml(unit.id) + '" aria-label="Remove from army" title="Remove from army"') +
+      (unit.id === selectedId
+        ? '<span class="army-nudge" role="group" aria-label="Move selected unit">' +
+          actionButton("nudge-army-placement", "←", "army-nudge-button", ' data-placement-id="' + escapeHtml(unit.id) + '" data-dx="-1" data-dy="0" aria-label="Move left" title="Move left"') +
+          actionButton("nudge-army-placement", "↑", "army-nudge-button", ' data-placement-id="' + escapeHtml(unit.id) + '" data-dx="0" data-dy="-1" aria-label="Move up" title="Move up"') +
+          actionButton("nudge-army-placement", "↓", "army-nudge-button", ' data-placement-id="' + escapeHtml(unit.id) + '" data-dx="0" data-dy="1" aria-label="Move down" title="Move down"') +
+          actionButton("nudge-army-placement", "→", "army-nudge-button", ' data-placement-id="' + escapeHtml(unit.id) + '" data-dx="1" data-dy="0" aria-label="Move right" title="Move right"') +
+          '</span>'
+        : "") + '</div>';
   }).join("");
   return '<div class="army-unit-list"><h3>Army lineup <span>' + record.units.length + '</span></h3>' + (rows || '<p class="army-empty">No units or buildings added yet.</p>') + '</div>';
 }
