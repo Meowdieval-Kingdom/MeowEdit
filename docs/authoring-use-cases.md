@@ -49,7 +49,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | G17 | Save / discard / publish gating | Save disabled until dirty; Publish auto-saves pending + set-level edits and stays gated on validity/rights; discard per record or reload authoritative draft | Same | **[done]** |
 | G18 | Editor tabs | Per-set tabs persist across reload (max 20, stable order, section+key identity); guided/advanced share one editor | Same | **[done]** |
 | G19 | Context hierarchy navigation (left sidebar) | Mission → Quest → Dialogue and Army links nested under their owner; group headers open the record; quests created on a node appear under that mission immediately; active branch auto-expands and fold state persists across reload | Same sidebar | **[done]** (ADR-0003 Batch 1; unit + browser verified) |
-| G20 | Map ↔ context hover linking | Hovering a map node (quest/battle/boss) subtly highlights its related context entry | Same | **[done]** map → context (sidebar → map reverse link is a possible follow-up, not yet built) |
+| G20 | Map ↔ context hover linking | Hovering a map node (quest/battle/boss) highlights its related context entry; hovering a quest/army context entry highlights its map node(s) | Same | **[done]** both directions (ADR-0003/0004; browser verified) |
 | G21 | Validation fix navigation | Issue click scrolls/focuses the nested field with a focus flash; plain-language reason codes | Same issues | **[done]** for field-level issues |
 | G22 | Set-level validation issues | Listed in dashboard and block Publish | Same | **[partial]** blocks publish but has no field highlight (no single field owns the issue) |
 | G23 | Load-time compatibility repairs | Silent repairs are surfaced as a warning instead of appearing without explanation | Same | **[done]** |
@@ -138,7 +138,7 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | C16 | Typed event conditions | Conditions editor: typed condition kinds with per-parameter validation and add/remove rows | `conditions.I.{key,value}` | **[done]** |
 | C17 | Dialogue-only / boss-only floors | No boss-requires-battle or minimum-battle rules; all-dialogue or boss-only missions are valid | Same validation | **[done]** |
 | C18 | Grant-blessings references | Event editor uses blessing persistent IDs (32 hex) | `grant-blessings` ids parameter | **[done]** |
-| C19 | Mission map polish | Plug-drag routes, route hit areas/removal, node hover context linking | Same map | **[partial]** functional; canvas/inspector polish needs a dedicated pass (ADR-0004) |
+| C19 | Mission map polish | Plug-drag routes, route hit areas/removal, node hover context linking both directions, event dialog focuses first field on open, keyboard-visible node focus | Same map | **[done]** (ADR-0004 Batch 2; browser verified) |
 | C12 | Starting run / progression panels | Starting Run step: board character, resources, faction, toggles, growth settings and per-mission Sardine payout switch/base/per-floor | `settings.*`, `settings.sardinePayout*` | **[done]** |
 | C13 | Review every floor | Review step lists each floor's mode, nodes, routes and shop tier | — | **[done]** |
 | C14 | Publish / revision | Publish in set list | Same | **[done]** |

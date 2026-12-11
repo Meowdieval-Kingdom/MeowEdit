@@ -45,6 +45,15 @@ test("hovering a battle node links its army in context", async ({ page }, testIn
   await expect(page.locator('.context-sidebar .is-linked[data-key="guards"]')).toBeVisible();
 });
 
+test("hovering a context army links its battle node on the map", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "desktop") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=missions&mode=full");
+  const entry = page.locator('.context-sidebar .context-item[data-key="guards"]');
+  await expect(entry).toBeVisible();
+  await entry.hover();
+  await expect(page.locator('[data-mission-node][data-node-id="battle-1"]')).toHaveClass(/is-linked/);
+});
+
 test("clicking a context leaf does not fold its group", async ({ page }, testInfo) => {
   if (testInfo.project.name !== "desktop") return;
   await page.goto("/tests/e2e/harness-editor.html");

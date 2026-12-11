@@ -1896,6 +1896,9 @@ body { color: var(--ink); background: var(--canvas); }
 .mission-node-quest .mission-node-symbol { color: #526d81; background: #edf2f5; }
 .mission-node-shop .mission-node-symbol { color: #7b5f72; background: #f4eef3; }
 .mission-node.is-selected .mission-node-select { border-color: #738663; box-shadow: 0 0 0 2px #bdc9b2, 0 5px 12px #22291b15; }
+.mission-node.is-linked .mission-node-select { border-color: #9db884; box-shadow: 0 0 0 3px rgba(157, 184, 132, .45), 0 2px 9px #22291b1c; }
+.mission-node.is-linked .mission-node-select strong { text-decoration: underline; text-underline-offset: 2px; }
+.mission-node-select:focus-visible, .mission-node-port:focus-visible { outline: 2px solid #7d9b63; outline-offset: 2px; }
 .mission-node.is-route-source .mission-node-output { background: #637d51; box-shadow: 0 0 0 4px #dce5d5; transform: scale(1.15); }
 .mission-node-port { position: absolute; z-index: 4; top: 50%; width: 12px; height: 12px; padding: 0; background: #fffefa; border: 2px solid #758864; border-radius: 50%; box-shadow: 0 0 0 2px #fffefa; opacity: .55; transform: translateY(-50%); cursor: crosshair; transition: opacity 120ms ease; }
 .mission-node:hover .mission-node-port, .mission-node:focus-within .mission-node-port, .mission-node.is-route-source .mission-node-port { opacity: 1; }

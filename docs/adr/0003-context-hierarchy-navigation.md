@@ -34,8 +34,8 @@ authors fall back to hunting through lists.
 - Matrix G19/G20 moved from [partial] to [done] after the Batch 1 pass
   (active-branch expansion, persisted folds, owner nesting for quest armies
   and mission event dialogues, hover-link robustness) with unit tests and a
-  browser E2E hover test. Sidebar → map reverse hover linking remains a
-  possible follow-up.
+  browser E2E hover test both directions (reverse sidebar → map link added
+  in the ADR-0004 Batch 2 mission pass).
 
 ## Alternatives considered
 

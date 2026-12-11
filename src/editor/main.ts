@@ -407,6 +407,8 @@ function render(): void {
   guidedFocusAfterPath = null;
   guidedFocusExactPath = null;
   const currentRenderVersion = ++renderVersion;
+  linkedContextKey = null;
+  linkedMapKey = null;
   (activeDialogueGraph as unknown as { clear?: () => void } | null)?.clear?.();
   activeDialogueGraph = null;
   // Preserve folded sections and an open event dialog across this re-render,
@@ -919,6 +921,7 @@ function openMissionEventDialog(eventId: string): void {
   host.replaceChildren(clone);
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
+  clone.querySelector<HTMLElement>("select, input, textarea")?.focus();
 }
 
 function addMissionEvent(): void {
@@ -2992,6 +2995,7 @@ root.addEventListener("pointerdown", event => {
 });
 
 let linkedContextKey: string | null = null;
+let linkedMapKey: string | null = null;
 function setLinkedContext(key: string | null): void {
   if (linkedContextKey === key) return;
   if (linkedContextKey)
@@ -3008,25 +3012,58 @@ root.addEventListener("mouseover", event => {
   const target = event.target;
   if (!(target instanceof Element)) return;
   const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
-  if (!nodeElement) { setLinkedContext(null); return; }
-  const node = currentMission()?.floors.flatMap(floor => floor.nodes).find(item => item.id === nodeElement.dataset.nodeId);
-  if (!node) return;
-  let key: string | null = null;
-  if (node.kind === "Quest" && node.questId)
-    key = workspace.quests.find(item => item.definition.id === node.questId)?.key ?? null;
-  else if ((node.kind === "Battle" || node.kind === "Boss") && node.armyId)
-    key = workspace.armies.find(item => item.id === node.armyId || item.key === node.armyId)?.key ?? null;
-  setLinkedContext(key);
+  if (nodeElement) {
+    setLinkedMapNodes(null);
+    const node = currentMission()?.floors.flatMap(floor => floor.nodes).find(item => item.id === nodeElement.dataset.nodeId);
+    if (!node) return;
+    let key: string | null = null;
+    if (node.kind === "Quest" && node.questId)
+      key = workspace.quests.find(item => item.definition.id === node.questId)?.key ?? null;
+    else if ((node.kind === "Battle" || node.kind === "Boss") && node.armyId)
+      key = workspace.armies.find(item => item.id === node.armyId || item.key === node.armyId)?.key ?? null;
+    setLinkedContext(key);
+    return;
+  }
+  const contextEntry = target.closest<HTMLElement>(".context-sidebar [data-key]");
+  if (contextEntry) {
+    setLinkedContext(null);
+    setLinkedMapNodes(contextEntry.dataset.key ?? null);
+    return;
+  }
+  setLinkedContext(null);
+  setLinkedMapNodes(null);
 });
+
+function setLinkedMapNodes(key: string | null): void {
+  if (linkedMapKey === key) return;
+  root!.querySelectorAll("[data-mission-node].is-linked").forEach(element => element.classList.remove("is-linked"));
+  linkedMapKey = key;
+  if (!key) return;
+  const mission = currentMission();
+  if (!mission) return;
+  const quest = workspace.quests.find(item => item.key === key);
+  const army = workspace.armies.find(item => item.key === key);
+  if (!quest && !army) return;
+  const nodeIds = new Set<string>();
+  for (const floor of mission.floors) for (const node of floor.nodes) {
+    if (quest && node.kind === "Quest" && node.questId === quest.definition.id) nodeIds.add(node.id);
+    if (army && (node.kind === "Battle" || node.kind === "Boss") && node.armyId && (army.id === node.armyId || army.key === node.armyId)) nodeIds.add(node.id);
+  }
+  root!.querySelectorAll<HTMLElement>("[data-mission-node]").forEach(element => {
+    if (element.dataset.nodeId && nodeIds.has(element.dataset.nodeId)) element.classList.add("is-linked");
+  });
+}
 
 root.addEventListener("mouseout", event => {
   const target = event.target;
   if (!(target instanceof Element)) return;
-  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
-  if (!nodeElement) return;
   const related = event.relatedTarget;
-  if (related instanceof Element && nodeElement.contains(related)) return;
-  setLinkedContext(null);
+  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
+  if (nodeElement && !(related instanceof Element && nodeElement.contains(related)))
+    setLinkedContext(null);
+  const contextEntry = target.closest<HTMLElement>(".context-sidebar [data-key]");
+  if (contextEntry && !(related instanceof Element && contextEntry.contains(related)))
+    setLinkedMapNodes(null);
 });
 
 root.addEventListener("pointermove", event => {

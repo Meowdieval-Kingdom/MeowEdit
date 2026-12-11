@@ -1,6 +1,6 @@
 # ADR-0004: Visual editors are creative surfaces; inspector is subordinate
 
-Status: Proposed (2026-12-11)
+Status: Accepted (confirmed 2026-12-11; Batch 2 mission surfaces implemented)
 Affects matrix rows: D6, D7, A3, A4, C4, C5, C6, C19
 
 ## Context
