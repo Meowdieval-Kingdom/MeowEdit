@@ -148,30 +148,32 @@ test.describe("UX design rules", () => {
     await openGuided(page, "dialogues");
 
     // Sticky step nav + sticky header keep controls in reach.
-    expect(await page.locator(".guided-editor-header").evaluate(el => getComputedStyle(el).position)).toBe("sticky");
-    expect(await page.locator(".workflow-footer").evaluate(el => getComputedStyle(el).position)).toBe("sticky");
+    // Computed styles are polled: evaluates run immediately after first paint
+    // under load, before styles settle, which made this test flaky.
+    await expect.poll(async () => page.locator(".guided-editor-header").evaluate(el => getComputedStyle(el).position), { timeout: 5000 })
+      .toBe("sticky");
+    await expect.poll(async () => page.locator(".workflow-footer").evaluate(el => getComputedStyle(el).position), { timeout: 5000 })
+      .toBe("sticky");
 
     // Clear focus state on a text field.
     const input = page.locator('.guided-editor input[type="text"], .guided-editor input:not([type])').first();
     await input.focus();
-    const focus = await input.evaluate(el => {
+    await expect.poll(async () => input.evaluate(el => {
       const style = getComputedStyle(el);
-      return { outlineWidth: parseFloat(style.outlineWidth), outlineStyle: style.outlineStyle };
-    });
-    expect(focus.outlineStyle).toBe("solid");
-    expect(focus.outlineWidth, "focus indicator must be clearly visible").toBeGreaterThan(0);
+      return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) > 0;
+    }), { timeout: 5000 }).toBe(true);
 
     // Colour accent on the primary action (not a flat transparent button).
-    const primaryBg = await page.locator(".workflow-footer .button-primary").first()
-      .evaluate(el => getComputedStyle(el).backgroundColor);
-    expect(primaryBg).not.toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(async () => page.locator(".workflow-footer .button-primary").first()
+      .evaluate(el => getComputedStyle(el).backgroundColor), { timeout: 5000 })
+      .not.toBe("rgba(0, 0, 0, 0)");
 
     // Small icons for readability are present in the set context.
     expect(await page.locator(".context-icon").count()).toBeGreaterThan(0);
 
     // Readable density: base UI text is not tiny.
-    const fontSize = await page.locator(".guided-step-screen").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    expect(fontSize).toBeGreaterThanOrEqual(12);
+    await expect.poll(async () => page.locator(".guided-step-screen").evaluate(el => parseFloat(getComputedStyle(el).fontSize)), { timeout: 5000 })
+      .toBeGreaterThanOrEqual(12);
 
     await info.attach("rule-d-guided-dialogue", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   });
