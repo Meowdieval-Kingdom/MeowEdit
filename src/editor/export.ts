@@ -1,8 +1,10 @@
-import { dialogueActionsForNode, type ArmyRecord, type MissionRecord, type DialogueRecord, type QuestRecord, type UnitRoster, type Workspace } from "./model";
+import { dialogueActionsForNode, type ArmyRecord, type MissionRecord, type DialogueRecord, type QuestRecord, type Workspace } from "./model";
 import { toContentSpeed } from "./convert";
-import { createStoredZip, type ZipEntry } from "./zip";
 
 const encoder = new TextEncoder();
+
+/** Hard cap for any imported file (JSON text or ZIP) in both import paths. */
+export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 function prettyJson(value: unknown): string {
   return JSON.stringify(value, null, 2) + "\n";
@@ -139,81 +141,6 @@ export function workspaceJson(workspace: Workspace): string {
       }
     }))
   });
-}
-
-export function createPackageEntries(workspace: Workspace, roster: UnitRoster): ZipEntry[] {
-  const root = "meowdieval-content";
-  const questDefinitions = {
-    schemaVersion: 1,
-    quests: workspace.quests.map(questWithExtension)
-  };
-  const extensions = {
-    schemaVersion: 1,
-    quests: workspace.quests.map(record => ({
-      questId: record.definition.id,
-      ...record.extension
-    })),
-    armies: workspace.armies.map(armyDocument),
-    dialogueDecisions: workspace.dialogues.flatMap(record =>
-      record.sequence.nodes.flatMap(node =>
-        node.actions.flatMap((action, index) => action.decision ? [{
-          sequenceId: record.sequence.sequenceId,
-          nodeId: node.id,
-          actionIndex: index,
-          ...action.decision
-        }] : [])
-      )
-    )
-  };
-  const manifest = {
-    format: "meowdieval-content-package",
-    packageVersion: 1,
-    editorVersion: "0.1.5",
-    missionsIncluded: workspace.missions.length > 0,
-    missionRuntimeSupported: workspace.missions.length > 0,
-    files: {
-      quests: "quests/Definitions.json",
-      armies: "armies/ArmyConfigurations.json",
-      ...(workspace.missions.length > 0 ? { missions: "missions/Missions.json" } : {}),
-      dialogues: workspace.dialogues.map(record => "dialogues/" + safeName(record.sequence.sequenceId) + ".json"),
-      extensions: "extensions/meowedit-v1.json"
-    },
-    rosterVersion: roster.rosterVersion
-  };
-  const files: ZipEntry[] = [
-    { path: root + "/manifest.json", content: prettyJson(manifest) },
-    { path: root + "/quests/Definitions.json", content: prettyJson(questDefinitions) },
-    { path: root + "/extensions/meowedit-v1.json", content: prettyJson(extensions) },
-    {
-      path: root + "/README.txt",
-      content: [
-        "Meowdieval content package",
-        "",
-        "This package uses schema version 1 for quests, dialogues, armies, mission floors, routes, shops, and supported MeowEdit quest extensions.",
-        "The game validates all package references before offering a mission. Invalid or unsupported content is rejected as a whole.",
-        "Continuing runs stay pinned to the exact immutable package revision they started with; new runs use the latest registered revision.",
-        workspace.missions.length > 0
-          ? "This package contains playable mission boards, reusable quests, dialogues, army configurations, and shop offers. Extract it under Resources/AdventureContent/<revision>/ and register its manifest in PackageIndex.json."
-          : "This package contains quests, dialogues, and army configurations but no mission, so it is not offered as a playable mission.",
-        ""
-      ].join("\n")
-    }
-  ];
-  for (const record of workspace.dialogues) {
-    files.push({
-      path: root + "/dialogues/" + safeName(record.sequence.sequenceId) + ".json",
-      content: prettyJson(dialogueWithExtensions(record))
-    });
-  }
-  files.push({ path: root + "/armies/ArmyConfigurations.json", content: prettyJson({ schemaVersion: 1, armies: workspace.armies.map(armyDocument) }) });
-  if (workspace.missions.length > 0) {
-    files.push({ path: root + "/missions/Missions.json", content: prettyJson({ schemaVersion: 1, missions: workspace.missions.map(missionDocument) }) });
-  }
-  return files;
-}
-
-export function workspacePackage(workspace: Workspace, roster: UnitRoster): Blob {
-  return createStoredZip(createPackageEntries(workspace, roster));
 }
 
 export function parseImportedJson(text: string): unknown {

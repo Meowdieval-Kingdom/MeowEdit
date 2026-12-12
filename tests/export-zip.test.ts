@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { activeArmyJson, activeMissionJson, activeDialogueJson, activeQuestJson, createPackageEntries, decodeZipText, parseImportedJson, suggestedFilename, toZipFileBytes, workspaceJson, workspacePackage } from "../src/editor/export";
+import { activeArmyJson, activeMissionJson, activeDialogueJson, activeQuestJson, decodeZipText, parseImportedJson, suggestedFilename, toZipFileBytes, workspaceJson, MAX_IMPORT_FILE_BYTES } from "../src/editor/export";
 import { createStoredZip, readStoredZip } from "../src/editor/zip";
-import { armyFixture, missionFixture, dialogueFixture, questFixture, rosterFixture, workspaceFixture } from "./fixtures";
+import { armyFixture, missionFixture, dialogueFixture, questFixture, workspaceFixture } from "./fixtures";
 
 describe("content export and ZIP packages", () => {
   it("exports unit spell assignments in the standalone army document", () => {
@@ -22,16 +22,8 @@ describe("content export and ZIP packages", () => {
     const parsed = JSON.parse(workspaceJson(workspace));
     expect(parsed.armies[0]._meowEditWorkspace.units[0].spellIds).toEqual(["shield"]);
     expect(parsed.armies[0].units[0].spellIds).toEqual(["shield"]);
-    const entries = createPackageEntries(workspace, rosterFixture);
-    expect(entries.map(entry => entry.path)).toContain("meowdieval-content/missions/Missions.json");
-    const armyEntry = entries.find(entry => entry.path.endsWith("ArmyConfigurations.json"));
-    expect(JSON.parse(String(armyEntry?.content)).armies[0].units[0].spellIds).toEqual(["shield"]);
-    const manifest = JSON.parse(String(entries.find(entry => entry.path.endsWith("manifest.json"))?.content));
-    expect(manifest.missionRuntimeSupported).toBe(true);
-    const missionEntry = entries.find(entry => entry.path.endsWith("missions/Missions.json"));
-    const exportedMission = JSON.parse(String(missionEntry?.content)).missions[0];
-    expect(exportedMission.boardPreviewUnitId).toBe("Peasants/Fighter/1");
-    expect(exportedMission.settings.factionSelectionEnabled).toBe(false);
+    expect(JSON.parse(activeMissionJson(workspace.missions[0])).mission.boardPreviewUnitId).toBe("Peasants/Fighter/1");
+    expect(MAX_IMPORT_FILE_BYTES).toBe(5 * 1024 * 1024);
   });
 
   it("round trips stored archives and reports unsupported or damaged ZIP data", async () => {
@@ -50,17 +42,13 @@ describe("content export and ZIP packages", () => {
     expect(suggestedFilename("mission", "one floor")).toBe("one-floor.mission.json");
   });
 
-  it("serializes each standalone content type and the complete ZIP package", async () => {
+  it("serializes each standalone content type", () => {
     expect(JSON.parse(activeDialogueJson(dialogueFixture())).sequenceId).toBe("test-dialogue");
     expect(JSON.parse(activeQuestJson(questFixture())).quests[0].id).toBe("test-quest");
     expect(JSON.parse(activeMissionJson(missionFixture())).mission.id).toBe("test-mission");
-    const packageBlob = workspacePackage(workspaceFixture(), rosterFixture);
-    const zipFiles = readStoredZip(new Uint8Array(await packageBlob.arrayBuffer()));
-    expect(zipFiles.has("meowdieval-content/manifest.json")).toBe(true);
-    expect(zipFiles.has("meowdieval-content/dialogues/test-dialogue.json")).toBe(true);
   });
 
-  it("exports mission event triggers and Army references in standalone JSON and packages", async () => {
+  it("exports mission event triggers and Army references in standalone JSON", () => {
     const workspace = workspaceFixture();
     const battleId = workspace.missions[0].floors[0].nodes.find(node => node.kind === "Battle")!.id;
     const events = [
@@ -71,40 +59,19 @@ describe("content export and ZIP packages", () => {
     workspace.missions[0].events = events;
 
     expect(JSON.parse(activeMissionJson(workspace.missions[0])).mission.events).toEqual(events);
-    const entries = createPackageEntries(workspace, rosterFixture);
-    const packageMissions = JSON.parse(String(entries.find(entry => entry.path.endsWith("missions/Missions.json"))?.content));
-    expect(packageMissions.missions[0].events).toEqual(events);
-
-    const archive = readStoredZip(new Uint8Array(await workspacePackage(workspace, rosterFixture).arrayBuffer()));
-    const packagedJson = JSON.parse(new TextDecoder().decode(archive.get("meowdieval-content/missions/Missions.json")));
-    expect(packagedJson.missions[0].events).toEqual(events);
   });
 
-  it("exports saved dialogue decisions without inventing an empty mission file", () => {
-    const workspace = workspaceFixture();
-    workspace.missions = [];
-    workspace.dialogues[0].sequence.nodes[0].actions = [{
+  it("exports saved dialogue decisions in the standalone dialogue document", () => {
+    const record = dialogueFixture();
+    record.sequence.nodes[0].actions = [{
       label: "Repair it",
       targetNodeId: "opening",
       decision: { id: "bridge-plan", label: "Bridge plan", outcomeId: "repair", outcomeLabel: "Repair the bridge" }
     }];
-    const entries = createPackageEntries(workspace, rosterFixture);
-    const manifest = JSON.parse(String(entries.find(entry => entry.path.endsWith("manifest.json"))?.content));
-    const extensions = JSON.parse(String(entries.find(entry => entry.path.endsWith("meowedit-v1.json"))?.content));
-
-    expect(manifest.missionsIncluded).toBe(false);
-    expect(manifest.missionRuntimeSupported).toBe(false);
-    expect(manifest.files).not.toHaveProperty("missions");
-    expect(entries.some(entry => entry.path.endsWith("/missions/Missions.json"))).toBe(false);
-    expect(extensions.dialogueDecisions).toEqual([{
-      sequenceId: "test-dialogue",
-      nodeId: "opening",
-      actionIndex: 0,
-      id: "bridge-plan",
-      label: "Bridge plan",
-      outcomeId: "repair",
-      outcomeLabel: "Repair the bridge"
-    }]);
+    const parsed = JSON.parse(activeDialogueJson(record));
+    expect(parsed.nodes[0].actions[0].meowEdit.decision).toEqual({
+      id: "bridge-plan", label: "Bridge plan", outcomeId: "repair", outcomeLabel: "Repair the bridge"
+    });
   });
 
   it("decodes UTF-8 ZIP text and rejects compressed or truncated entries", async () => {

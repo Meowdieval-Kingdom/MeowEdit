@@ -23,7 +23,7 @@ import { draftToWorkspace, workspaceToDraft } from "../editor/convert";
 import { createMissionFloor } from "../editor/mission-domain";
 import {
   activeArmyJson, activeMissionJson, activeDialogueJson, activeQuestJson,
-  parseImportedJson, decodeZipText
+  parseImportedJson, decodeZipText, MAX_IMPORT_FILE_BYTES
 } from "../editor/export";
 import { readStoredZip } from "../editor/zip";
 import { reloadForStaleChunk } from "../stale-chunk";
@@ -446,7 +446,9 @@ function pruneStaleDrafts(): void {
       changed = true;
     }
   }
-  if (changed) localStorage.setItem(localKey(), JSON.stringify(raw));
+  if (changed) {
+    try { localStorage.setItem(localKey(), JSON.stringify(raw)); } catch { /* storage unavailable; pruning is best-effort */ }
+  }
 }
 
 function storage(): Record<string, LocalRecord> {
@@ -773,7 +775,12 @@ async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<Co
   if (!packageId) return null;
   const pkg = await requestJson<{ files: Array<{ path: string; content: string }> }>(
     "/v1/content/missions/" + encodeURIComponent(packageId));
-  const files = new Map(pkg.files.map(file => [file.path, JSON.parse(file.content) as Record<string, unknown>]));
+  let files: Map<string, Record<string, unknown>>;
+  try {
+    files = new Map(pkg.files.map(file => [file.path, JSON.parse(file.content) as Record<string, unknown>]));
+  } catch {
+    return null;
+  }
   const setDocument = files.get("set.json") ?? {};
   const extension = files.get("extensions/meowedit-v1.json") as { quests?: unknown[] } | undefined;
   const quests = ((files.get("quests/Definitions.json") as { quests?: unknown[] } | undefined)?.quests ?? [])
@@ -1291,7 +1298,6 @@ async function continueEditing(container: HTMLElement, state: AppState, input: {
   return true;
 }
 
-const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_ENTRIES = 256;
 const MAX_IMPORT_TOTAL_BYTES = 5 * 1024 * 1024;
 
@@ -2131,8 +2137,28 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       state.status = "Diagnostics copied — paste it into chat to report a problem.";
       flashStatus(container, state);
     };
-    if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2)).then(done, done);
-    else done();
+    const failed = () => {
+      state.status = "Copy failed — clipboard unavailable in this browser.";
+      flashStatus(container, state);
+    };
+    const fallbackCopy = (): boolean => {
+      try {
+        const area = document.createElement("textarea");
+        area.value = JSON.stringify(diagnostics, null, 2);
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    };
+    if (navigator.clipboard?.writeText)
+      void navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2)).then(done, () => { if (!fallbackCopy()) failed(); });
+    else if (!fallbackCopy()) failed();
   });
   container.querySelector<HTMLElement>("[data-save]")?.addEventListener("click", () => {
     void saveDraft(state).then(() => {

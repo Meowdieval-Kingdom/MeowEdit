@@ -38,7 +38,7 @@ import { workspaceToDraft } from "./convert";
 import { hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
 import {
   activeDialogueJson, activeArmyJson, activeMissionJson, activeQuestJson,
-  decodeZipText, parseImportedJson, suggestedFilename
+  decodeZipText, parseImportedJson, suggestedFilename, MAX_IMPORT_FILE_BYTES
 } from "./export";
 import { createStoredZip, readStoredZip } from "./zip";
 import { packContentSet } from "../content/packer";
@@ -221,6 +221,10 @@ export function mountEditor(options: EditorMountOptions): void {
       if (current) focusedAdvancedSection = current;
     }, { passive: true });
   }
+  if (!persistFlushBound) {
+    persistFlushBound = true;
+    window.addEventListener("beforeunload", () => flushPendingPersist());
+  }
   void Promise.all([loadRoster(), loadArmyCatalog()]).then(([loadedRoster, loadedCatalog]) => {
     if (generation !== mountGeneration) return;
     armyCatalog = loadedCatalog;
@@ -256,6 +260,8 @@ function reportRecord(): void {
 }
 
 let workspace = createSeedWorkspace();
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let persistFlushBound = false;
 let roster = ROSTER_FALLBACK;
 let armyCatalog: ArmyCatalog = {
   schemaVersion: 1,
@@ -336,10 +342,35 @@ function saveWorkspace(): void {
 }
 
 /** The structured conversion: at the cloud boundary and for live publish-gate revalidation. */
-function syncDraft(): void {
+function syncDraftNow(): void {
   if (!mountOptions?.setId || !mountOptions.draft) return;
   workspaceToDraft(mountOptions.draft, workspace, mountOptions.capabilities);
   mountOptions.onDraftChange();
+}
+
+/** Flushes a debounced persist (workspace save + draft sync) immediately, if one is pending. */
+function flushPendingPersist(): void {
+  if (!persistTimer) return;
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  saveWorkspace();
+  syncDraftNow();
+}
+
+function syncDraft(): void {
+  const hadPending = persistTimer !== null;
+  flushPendingPersist();
+  if (!hadPending) syncDraftNow();
+}
+
+/** Debounces the per-keystroke persist (full workspace save + draft conversion). */
+function schedulePersist(): void {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    saveWorkspace();
+    syncDraftNow();
+  }, 200);
 }
 
 function persistEditorSession(): void {
@@ -833,14 +864,13 @@ function bindField(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
     else if (quest.definition.objectiveKind === "Timer") quest.definition.objectiveKind = "Battle";
   }
   if (quest && path === "extension.killCount.targetKind" && quest.extension.killCount) quest.extension.killCount.targetId = "";
-  saveWorkspace();
   const saveButton = root!.querySelector<HTMLButtonElement>('[data-action="save-package"]');
   if (saveButton) saveButton.disabled = false;
   if (workspace.selectedType && workspace.selectedKey)
     mountOptions?.onRecordEdited?.(workspace.selectedType, workspace.selectedKey);
-  // Keep the cloud-facing draft (and therefore the publish gate) in sync on every
-  // input/change, not only on render or save.
-  syncDraft();
+  // Keep the cloud-facing draft (and therefore the publish gate) in sync without
+  // converting + persisting the whole workspace on every keystroke.
+  schedulePersist();
   refreshDerivedView();
 }
 
@@ -1906,11 +1936,14 @@ function importZip(bytes: Uint8Array): number {
 
 async function importFile(file: File): Promise<void> {
   try {
+    if (file.size > MAX_IMPORT_FILE_BYTES) throw new Error("The import file is too large.");
     let imported: number;
     if (file.name.toLowerCase().endsWith(".zip")) {
       imported = importZip(new Uint8Array(await file.arrayBuffer()));
     } else {
-      imported = importJsonObject(parseImportedJson(await file.text()));
+      const text = await file.text();
+      if (text.length > MAX_IMPORT_FILE_BYTES) throw new Error("The import file is too large.");
+      imported = importJsonObject(parseImportedJson(text));
     }
     saveWorkspace();
     render();
