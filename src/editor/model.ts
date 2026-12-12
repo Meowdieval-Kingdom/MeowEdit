@@ -533,6 +533,22 @@ export function slugify(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
+export function slugBase(value: string, fallback: string): string {
+  return slugify(value) || fallback;
+}
+
+/** Slug-based unique ID: slugified value, numeric suffix on collision. */
+export function uniqueId(value: string, existing: string[], fallback: string): string {
+  const base = slugBase(value, fallback);
+  let candidate = base;
+  let suffix = 2;
+  while (existing.includes(candidate)) {
+    candidate = base + "-" + suffix;
+    suffix += 1;
+  }
+  return candidate;
+}
+
 export function dialogueActionsForNode(sequence: DialogueSequence, node: DialogueNode): DialogueAction[] {
   if (node.actions.length > 0) return node.actions;
   const index = sequence.nodes.indexOf(node);

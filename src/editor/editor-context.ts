@@ -56,6 +56,12 @@ export interface EditorContext {
   currentMission(): MissionRecord | null;
   currentMissionFloor(mission?: MissionRecord | null): MissionFloor | null;
   saveWorkspace(): void;
+  syncDraft(): void;
+  schedulePersist(): void;
+  refreshDerivedView(): void;
+  onRecordEdited(): void;
+  enterRelatedReturn(context: RelatedEditorReturnContext | null): void;
+  clearRelatedReturns(): void;
   render(): void;
   showToast(message: string, tone?: "success" | "warning" | "error"): void;
   uniqueId(value: string, existing: string[], fallback: string): string;
@@ -75,6 +81,7 @@ export interface EditorContext {
   selectedArmyPickerLevelId(): string | null;
   addArmyAbility(kind: "spell" | "blessing" | "curse"): void;
   addSelectedArmyUnitSpell(): void;
+  addSpeaker(nodeIndex: number): void;
   handleMissionCell(x: number, y: number): void;
   selectMissionNode(nodeId: string): void;
   activeDialogueGraph(): { zoom_in(): void; zoom_out(): void; zoom_reset(): void } | null;
