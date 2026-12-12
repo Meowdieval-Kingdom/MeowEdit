@@ -43,7 +43,7 @@ flowchart LR
 
 - `functions/identity.ts` — auth, ownership, endpoints, publish flow, public retrieval.
 - `functions/content.ts` — `validateContentSet`, `packContentSet`, `canonicalContentHash`, `signEnvelope`.
-- DB tables: `content_sets`, `published_revisions`, `publish_events`, `build_capability_manifests`, `meowedit_publishers`, `internal_diagnostic_reports`.
+- DB tables: `content_sets`, `published_revisions`, `publish_events`, `build_capability_manifests`, `meowedit_users` (roles), `internal_diagnostic_reports`.
 - Ed25519 signing from `MEOWEDIT_SIGNING_KEY`/`MEOWEDIT_SIGNING_KEY_ID`.
 
 ### 2.3 Kingdom game
@@ -105,11 +105,11 @@ Sorted file paths; each entry `path\ncontent\n`; SHA-256. Identical in both repo
 
 ### MeowEdit → backend (authenticated, via Bridge fetch)
 
-- `GET /v1/editor/access` — publisher access.
+- `GET /v1/editor/access` — role-aware access (admin/publisher/editor + flags).
 - `GET /v1/editor/capabilities` — capability manifest (fallback `./game-capabilities.json`).
 - `GET/POST /v1/editor/mission-sets` — list/create.
-- `GET/POST/DELETE /v1/editor/mission-sets/{setId}` — load/save/unpublish.
-- `GET .../{setId}/revisions`, `POST .../{setId}/repoint`, `POST .../{setId}/publish`.
+- `GET/POST/DELETE /v1/editor/mission-sets/{setId}` — load/save/delete (delete is admin-gated).
+- `POST .../{setId}/publish` — publish the stored draft (role-gated per set).
 - `GET /v1/content/missions/{packageId}` — published package (used by Refresh from cloud / API revert).
 
 ### Game → backend (public, no auth, HTTPS)
@@ -170,7 +170,7 @@ Author-facing triggers (31): `mission-start`, `floor-entered`, `floor-completed`
 
 Conditions (10): `battle-won`, `battle-lost`, `battle-draw`, `boss`, `floor-n`, `node-kind`, `has-blessing`, `quest-id`, `lives-below`, `choice-outcome`.
 
-Actions (9): `replace-player-army`, `grant-blessings`, `dialogue`, `restart-battle`, `replace-floor`, `add-to-floor-pool`, `grant-blessing`, `grant-item`, `spawn-enemy`.
+Actions (9): `replace-player-army`, `grant-blessings`, `dialogue`, `restart-battle`, `unlock-path`, `unlock-shop-item`, `grant-sardines`, `grant-life`, `set-flag`.
 
 Parameters: `<kind>.<key>` descriptors in `game-capabilities.json`.
 
@@ -185,15 +185,20 @@ Parameters: `<kind>.<key>` descriptors in `game-capabilities.json`.
 
 ## 9. Known oversights and discrepancies
 
+> **Historical snapshot.** This section (and §10–11) is the pre-1.2.0 review.
+> MeowEdit items re-verified as resolved on 2026-12-12 are marked **[resolved]**;
+> Kingdom/backend items (§9 items 10–43) are retained as historical notes and
+> were not re-verified line-by-line here.
+
 ### Data model / contract (MeowEdit)
 1. Schema version split: editor/workspace uses `schemaVersion: 1`, runtime uses `2` (`model.ts:73,145,412` vs `types.ts:82,310,318`). Intentional at the boundary but easy to confuse.
-2. `GameCapabilities` TS interface missing `contractVersion` (`types.ts:334-355`).
-3. Editor `MissionSettings` missing `blessingsEnabled`/`restoreArmyAfterLoss` (`model.ts:270-288`); preserved via old draft only.
-4. Backend packer reads `dialogueDecisions` from `quest.meowEdit` (`backend/content.ts:195`) but frontend extension has no such field — always empty.
-5. Backend validator is looser than frontend zod/JSON schema (no strict keys for quest/army/dialogue/extension/floor/node/route/condition/parameter; `content.ts:78-172`).
+2. **[resolved]** `GameCapabilities` now carries `contractVersion` (`types.ts`).
+3. **[resolved]** Editor `MissionSettings` includes `blessingsEnabled`/`restoreArmyAfterLoss` with `true` defaults for old drafts.
+4. Backend packer reads `dialogueDecisions` from `quest.meowEdit` (`backend/content.ts:195`) but frontend extension has no such field — always empty. **[resolved backend-side: the wire shape has no dialogueDecisions map (backend content.ts comment).]**
+5. **[largely resolved]** Backend validator strictness was aligned with the frontend contract in the 1.2.0 parity work; keep parity tests green on both sides.
 6. Regex drift: frontend zod sequenceId lowercase-only (`zod.ts:249`); backend allows uppercase (`content.ts:205`).
-7. Node limit drift: zod any positive (`zod.ts:324`); JSON schema fixes 30 (`game-capabilities.schema.json:88`).
-8. Locale/label loss on convert: `text()`/`localized()` keep only `.default` (`convert.ts:25`; `factory.ts:3-9`).
+7. **[resolved]** Node limit: zod now caps at 30 like the JSON schema.
+8. **[resolved]** Locale/label loss on convert: variants are preserved via record sidecars (ADR-0007).
 9. `killCount: null` in editor becomes a default object on write (`convert.ts:408`), tracked only by a flag.
 
 ### Content pipeline (Kingdom)
@@ -237,17 +242,17 @@ Parameters: `<kind>.<key>` descriptors in `game-capabilities.json`.
 43. `NEON_AUTH_AUDIENCE` optional hardening opportunity (`identity.ts:908-915`).
 
 ### MeowEdit UI
-44. Save-gating bug: button-driven mutations do not set `editorDirty` (`main.ts` mutation paths; see editor report §1).
+44. **[resolved]** Save-gating: `markDirty`/unsynced-workspace tracking is in place; button mutations mark the workspace dirty and save syncs on input.
 45. Cross-mount stale module-global state (`main.ts:167-216`, `view.ts:222`).
 46. Render-version resets guided context (`main.ts:389`).
-47. Tab updates not scoped by section+key; >20 tabs silently dropped (`app.ts:363,403-405,1039-1044`).
-48. Context fold state not per-set (`view.ts:222`).
+47. **[resolved]** Tab updates are scoped by section+key; the 20-tab limit is enforced explicitly.
+48. **[resolved]** Context fold state persists (storage + per-render active-branch handling; see ADR-0003).
 49. Repeated validation/render cost (validation in `view.ts` sections).
-50. `originalTextSpeed` not cleared/updated on preset change (`convert.ts:318`).
-51. Locale/label loss on convert (`convert.ts:25`, `factory.ts:3-9`).
+50. **[resolved]** `originalTextSpeed` is cleared when the text-speed preset changes.
+51. **[resolved]** Locale/label loss on convert (ADR-0007 sidecars).
 52. `killCount: null` → default object on write (`convert.ts:408`).
 53. Dialogues `schemaVersion: 1` in editor vs `2` runtime (`model.ts:73` vs `types.ts:310`).
-54. Backend packer dead `dialogueDecisions` field (`backend/content.ts:195`).
+54. **[resolved]** Backend packer dead `dialogueDecisions` field removed from the wire shape.
 
 ## 10. Improvement advice
 
@@ -259,7 +264,7 @@ Parameters: `<kind>.<key>` descriptors in `game-capabilities.json`.
 5. **MeowEdit cross-mount state reset** — reset all module-global state in `mountEditor()`.
 
 ### Medium priority (robustness)
-6. **Semantic contract version** — done (`1.0.0`); Kingdom should enforce a supported range.
+6. **Semantic contract version** — done (`1.2.0`); Unity exact-matches the deployed contract version.
 7. **Kingdom `Normalize` null-coalescing** for `PendingMissionPresentations` and `FailedMissionEventIds`.
 8. **Tab scoping** by section+key and explicit handling of the 20-tab limit.
 9. **Context fold state** per set or persisted in the editor session.

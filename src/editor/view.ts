@@ -1633,7 +1633,7 @@ function renderArmyEditor(record: ArmyRecord, catalog: ArmyCatalog, roster: Unit
     '<section class="army-identity" id="army-identity"><label class="field"><span class="field-label">Army name</span><input data-bind="name" value="' + escapeHtml(record.name) + '" placeholder="Bridge guards"></label>' + inputField("Army ID (system managed)", "id", record.id, { readOnly: true, hint: "Generated automatically; referenced by quest nodes." }) + checkboxField("Hidden from player list", "hidden", record.hidden === true, "Published but omitted from army selection.") + '</section>' +
     '<section class="army-layout" id="army-placement">' + board + '<aside class="army-pickers">' + picker + unitSpellPanel + '</aside></section>' +
     '<div class="army-compact-panels">' + armyAbilities + '<section class="army-roster-section" id="army-lineup"><div class="section-heading"><div><h2>Lineup</h2><p class="help-copy">Select a row to preview it in the formation and edit its spells.</p></div></div>' + list + '</section></div>' +
-    '<section class="army-data-note help-copy"><strong>Game loading pending</strong><p>Authored Armies are included in exports; the game does not load them yet.</p></section></main>' + cellFocusOverlay;
+    '<section class="army-data-note help-copy"><strong>Published with the set</strong><p>Authored Armies are included in published packages and loaded by the game for Battle/Boss nodes and quest battle targets.</p></section></main>' + cellFocusOverlay;
 }
 
 const MISSION_SHOP_KIND_LABELS: Array<[MissionShopOfferKind, string]> = [
@@ -2188,7 +2188,7 @@ function renderMissionEditor(
     '</details>';
   const identity = '<section class="mission-identity" id="mission-basics">' + inputField("Mission name", "name", mission.name, { placeholder: "The Willow Road" }) +
     checkboxField("Hidden from player list", "hidden", mission.hidden === true, "Published but omitted from the mission picker.") +
-    textAreaField("Short description", "description", mission.description, "Shown in the game mission picker once that screen is connected.", 2) +
+    textAreaField("Short description", "description", mission.description, "Shown in the game mission picker.", 2) +
     (mode === "full" ? localeExtraInput(mission.locales, "name") + localeExtraInput(mission.locales, "description") : "") +
     (mode === "full" ? inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true }) : '<details class="advanced-rule-disclosure"><summary>Advanced · stable ID</summary>' + inputField("Mission ID (system managed)", "id", mission.id, { readOnly: true, hint: "Generated automatically; referenced by game saves." }) + '</details>') +
     '</section>';
@@ -2197,7 +2197,7 @@ function renderMissionEditor(
   const guidedIdentity = '<section class="mission-guided-name">' +
     guidedNameField +
     '<details class="mission-optional-description"><summary>Add a short description (optional)</summary>' +
-    textAreaField("Mission description", "description", mission.description, "Shown in the game mission picker once that screen is connected.", 2) + '</details>' +
+    textAreaField("Mission description", "description", mission.description, "Shown in the game mission picker.", 2) + '</details>' +
     '</section>';
   const missionIssues = errorCount ? '<span class="mission-validation-badge has-errors">' + errorCount + ' to fix</span>' : '<span class="mission-validation-badge">Draft checks pass</span>';
   const heading = mode === "guided"

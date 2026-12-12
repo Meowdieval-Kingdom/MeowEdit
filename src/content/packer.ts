@@ -1,4 +1,8 @@
 import type { ContentSetDocument } from "./types";
+import registryData from "../../contract/content/registries.json";
+
+/** Semantic contract version mirrored from registries.json (kept in lockstep by contract:check). */
+export const CONTRACT_VERSION: string = registryData.contractVersion;
 
 export interface PackedFile {
   path: string;
@@ -49,7 +53,7 @@ export async function packContentSet(
     packageVersion: 2,
     setId: set.set.setId,
     minAppVersion,
-    contractVersion: "1.1.0",
+    contractVersion: CONTRACT_VERSION,
     requiredCapabilities,
     files: {
       set: "set.json",

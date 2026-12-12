@@ -3,7 +3,7 @@
 ## Commands
 
 - `npm test` runs the Vitest suite in jsdom.
-- `npm run test:e2e` runs Playwright against the Vite dev server using the harness pages in `tests/e2e/`. It covers real click-target/layout regressions (guided step position, context folding, tab order, discard-dialog toggle) that jsdom cannot catch. The suite runs on desktop and mobile projects. Regenerate the action baseline with `INVENTORY_GENERATE=1 npx playwright test inventory --project=desktop` or `npm run contract:write-hash` for the schema hash.
+- `npm run test:e2e` runs Playwright against the Vite dev server using the harness pages in `tests/e2e/`. It covers real click-target/layout regressions (guided step position, context folding, tab order, discard-dialog toggle) that jsdom cannot catch, axe accessibility checks (`a11y.spec.ts`, serious/critical = 0), and desktop/Windows screenshot baselines (`visual.spec.ts`). The suite runs on desktop and mobile projects. Regenerate the action baseline with `INVENTORY_GENERATE=1 npx playwright test inventory --project=desktop` or `npm run contract:write-hash` for the schema hash.
 - `tests/e2e/action-inventory.json` is the generated list of every `data-action` rendered across the eight editor harness variants (four content types × guided/full). `inventory.spec.ts` fails when the rendered set changes without updating the baseline, and `action-smoke.spec.ts` clicks every inventoried action and asserts no runtime error. Regenerate the baseline with `INVENTORY_GENERATE=1 npx playwright test inventory --project=desktop`.
 - `npm run test:coverage` runs the same suite and writes an HTML report to `coverage/index.html`.
 - `npm run build` type-checks application and test TypeScript, then creates the production bundle.

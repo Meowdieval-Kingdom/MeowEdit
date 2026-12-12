@@ -12,7 +12,7 @@ Run the automated suite with `npm test`; use `npm run test:coverage` for the HTM
 
 The app is static HTML, CSS and TypeScript. Neon Auth handles sign-in; the game backend stores version-guarded drafts and published revisions. No credentials or publisher secrets are in the browser build. The set browser lists your backend sets with Local only / Draft vN / Published badges. **Save / Upload** creates or updates a private draft; **Publish** makes it the latest public revision for the set and warns that tester progress resets. The set view lists entries per category with an Edit button that opens the single classic editor; adding and removing records happen in that editor's sidebar.
 
-For local use, copy `.env.example` to `.env.local` (ignored by Git) and set `VITE_NEON_AUTH_BASE_URL` and `VITE_GAME_API_BASE_URL`. Neon Auth accounts must be provisioned by an administrator; there is no public sign-up. A valid account can author; uploading and publishing additionally require a server-side publisher allowlist entry.
+For local use, copy `.env.example` to `.env.local` (ignored by Git) and set `VITE_NEON_AUTH_BASE_URL` and `VITE_GAME_API_BASE_URL`. Neon Auth accounts must be provisioned by an administrator; there is no public sign-up. Roles gate the editor: editors author drafts everywhere and publish Team Missions; publishers/admins publish any set (admins also delete sets).
 
 ## Demo and local artwork
 
@@ -26,7 +26,7 @@ To refresh demo copies after changing local originals, put them under `.local-as
 
 - **Content sets** are the unit of authoring and publishing: one set contains one or more missions plus shared quests, armies and dialogues.
 - Creating a set asks for an ID and a name, then opens its set dashboard.
-- Each category opens in the **one classic editor**: the original Drawflow dialogue map with game preview, full quest and mission editors, and the footprint-aware army grid with drag/swap placement. It has exactly two modes per content type — **Guided** (focused steps) and **Full/Advanced** (complete record). Set/cloud controls (Save / Upload, Publish, Dashboard/Set, Sign out) sit in the topbar; JSON import/export is in the editor area, not the toolbar. The editor uses its native per-set workspace, so Drawflow node positions, editor labels, army placement IDs and mission design mode still work exactly as before; conversion to the strict cloud format happens only at Save / Publish.
+- Each category opens in the **one classic editor**: the original Drawflow dialogue map with game preview, full quest and mission editors, and the footprint-aware army grid with drag/swap placement. It has exactly two modes per content type — **Guided** (focused steps) and **Full/Advanced** (complete record). Set/cloud controls (Save / Upload, Publish, Dashboard/Set, Sign out) sit in the topbar; JSON import/export is in the editor area, not the toolbar. The editor uses its native per-set workspace, so Drawflow node positions, editor labels, army placement IDs and mission design mode still work exactly as before; conversion to the strict cloud format happens at the cloud boundary (draft sync on input, Save, Publish).
 - Validation reports plain-language issues in the set dashboard and in the editor; dialogue-only sets are valid.
 - The capability manifest (`public/game-capabilities.json`) drives pickers, strict validation and enum whitelists; `npm run snapshot-game-capabilities` regenerates it from the game checkout.
 

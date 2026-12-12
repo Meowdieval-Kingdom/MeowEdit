@@ -1,7 +1,7 @@
 # MeowEdit content format (historical ZIP reference)
 
 > **SUPERSEDED — do not implement from this document.** The single source of truth for the structured
-> content contract is `C:\Users\ekkii\Projects\MeowdievalKingdom\Docs\WIP\MeowEdit-Content-Contract.md`.
+> content contract is `C:\Users\ekkii\Projects\MeowdievalKingdom\Docs\MeowEdit-Content-Contract.md`.
 > It defines the structured authoring records, the generated runtime package, strict validation,
 > named values, the capability snapshot and the HTTP payloads. This file is retained only as
 > evidence of the historical ZIP format that the migration must convert.

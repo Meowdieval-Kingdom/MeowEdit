@@ -3,7 +3,7 @@
 > **SUPERSEDED — do not implement from this document.** In particular the manual ZIP install
 > steps and the "save pinned to package revision" behaviour below are replaced by structured
 > records in Neon, a generated immutable package, and content-hash save invalidation. The single
-> source of truth is `C:\Users\ekkii\Projects\MeowdievalKingdom\Docs\WIP\MeowEdit-Content-Contract.md`.
+> source of truth is `C:\Users\ekkii\Projects\MeowdievalKingdom\Docs\MeowEdit-Content-Contract.md`.
 
 MeowEdit is the authoring tool; Meowdieval Kingdom is the runtime. They share one JSON contract for dialogue sequences, quests, Army configurations, and Adventure missions. In structured the game downloads published revisions from the backend catalog by package ID and content hash; the manual ZIP install steps below apply only to historical ZIP packages.
 
