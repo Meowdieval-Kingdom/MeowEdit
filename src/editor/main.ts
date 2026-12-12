@@ -28,6 +28,7 @@ import { onDialogueAction } from "./dialogue-actions";
 import { onMissionAction } from "./mission-actions";
 import { onQuestAction } from "./quest-actions";
 import { bindField } from "./field-binding";
+import { dragState, installPointerInteractions, resetLinkedContext, resetPointerDrag } from "./pointer";
 import { exportActiveRecord, exportPackageFile, importTransferFile } from "./transfer";
 import { addDialogue, addQuest, addArmy, addMission, addMissionFloor, addNode, addSpeaker } from "./record-factories";
 import {
@@ -197,8 +198,7 @@ export function mountEditor(options: EditorMountOptions): void {
   guidedFocusAfterPath = null;
   guidedFocusExactPath = null;
   deleteCandidate = null;
-  armyDragDraft = null;
-  suppressArmyClick = false;
+  resetPointerDrag();
   lastPreviewNodeId = null;
   focusedAdvancedSection = "";
   relatedReturnContexts.clear();
@@ -283,8 +283,6 @@ let armyAbilityFilters: ArmyAbilityFilters = { spells: "all", blessings: "all", 
 let armyAbilityCategory: ArmyAbilityKind = "spells";
 let armyAbilitySelections: ArmyAbilitySelections = { spells: "", blessings: "", curses: "" };
 let armyCatalogKind: ArmyCatalogKind = initialEditorSession.armyCatalogKind;
-let armyDragDraft: { placementId: string; startX: number; startY: number; pointerId: number; dragging: boolean } | null = null;
-let suppressArmyClick = false;
 let selectedMissionFloorId: string | null = initialEditorSession.selectedMissionFloorId;
 let selectedMissionNodeId: string | null = initialEditorSession.selectedMissionNodeId;
 let selectedMissionEventId: string | null = null;
@@ -292,8 +290,6 @@ let missionInteractionMode: "select" | "add" = "select";
 let missionNodeKindDraft: MissionNodeKind = "Battle";
 let missionAddMenuOpen = false;
 let pendingMissionPlugFromId: string | null = null;
-let missionPlugDownX = 0;
-let missionPlugDownY = 0;
 let selectedMissionRouteId: string | null = null;
 
 relatedReturnContexts.restore(initialEditorSession.relatedReturnContexts);
@@ -437,8 +433,7 @@ function render(): void {
   guidedFocusAfterPath = null;
   guidedFocusExactPath = null;
   const currentRenderVersion = ++renderVersion;
-  linkedContextKey = null;
-  linkedMapKey = null;
+  resetLinkedContext();
   (activeDialogueGraph as unknown as { clear?: () => void } | null)?.clear?.();
   activeDialogueGraph = null;
   // Preserve folded sections and an open event dialog across this re-render,
@@ -726,39 +721,6 @@ function connectMissionPlugs(fromNodeId: string, toNodeId: string): void {
   saveWorkspace();
   render();
   showToast("Nodes connected. Select the line to disconnect it or open a node for route options.");
-}
-
-function updateMissionPlugDraft(clientX: number, clientY: number): void {
-  if (!pendingMissionPlugFromId) return;
-  const canvas = root?.querySelector<HTMLElement>("[data-mission-canvas]");
-  const line = root?.querySelector<SVGLineElement>(".mission-route-draft");
-  const source = Array.from(root?.querySelectorAll<HTMLElement>('[data-mission-port="output"]') ?? [])
-    .find(port => port.dataset.nodeId === pendingMissionPlugFromId);
-  if (!canvas || !line || !source) return;
-  const canvasRect = canvas.getBoundingClientRect();
-  const sourceRect = source.getBoundingClientRect();
-  line.removeAttribute("hidden");
-  line.setAttribute("x1", String(sourceRect.left + sourceRect.width / 2 - canvasRect.left));
-  line.setAttribute("y1", String(sourceRect.top + sourceRect.height / 2 - canvasRect.top));
-  line.setAttribute("x2", String(clientX - canvasRect.left));
-  line.setAttribute("y2", String(clientY - canvasRect.top));
-}
-
-function clearMissionPlugDraft(): void {
-  root?.querySelector<SVGLineElement>(".mission-route-draft")?.setAttribute("hidden", "");
-  root?.querySelector<HTMLElement>(".mission-node.is-route-source")?.classList.remove("is-route-source");
-}
-
-function armyCellAtPoint(clientX: number, clientY: number): { x: number; y: number } | undefined {
-  const cells = root?.querySelectorAll<HTMLButtonElement>("[data-army-cell]");
-  if (!cells) return undefined;
-  for (const cell of cells) {
-    const rect = cell.getBoundingClientRect();
-    if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-      return { x: Number(cell.dataset.x), y: Number(cell.dataset.y) };
-    }
-  }
-  return undefined;
 }
 
 function moveArmyPlacementTo(placementId: string, x: number, y: number): boolean {
@@ -1636,7 +1598,7 @@ function editorContext(): EditorContext {
     currentMission: () => currentMission(),
     currentMissionFloor: mission => currentMissionFloor(mission),
     mountDraft: () => mountOptions?.draft ?? null,
-    capabilities: mountOptions!.capabilities,
+    get capabilities() { return mountOptions!.capabilities; },
     saveWorkspace: () => saveWorkspace(),
     render: () => render(),
     showToast: (message, tone) => showToast(message, tone),
@@ -1669,6 +1631,8 @@ function editorContext(): EditorContext {
     addSelectedArmyUnitSpell: () => addSelectedArmyUnitSpell(),
     handleMissionCell: (x, y) => handleMissionCell(x, y),
     selectMissionNode: nodeId => selectMissionNode(nodeId),
+    connectMissionPlugs: (fromNodeId, toNodeId) => connectMissionPlugs(fromNodeId, toNodeId),
+    moveMissionNodeTo: (nodeId, x, y) => moveMissionNodeTo(nodeId, x, y),
     activeDialogueGraph: () => activeDialogueGraph
   };
 }
@@ -1683,6 +1647,8 @@ function onAction(button: HTMLButtonElement): void {
   onChromeAction(button, action);
 }
 
+
+installPointerInteractions(() => editorContext(), root!);
 
 root.addEventListener("input", event => {
   const element = event.target;
@@ -1738,8 +1704,8 @@ root.addEventListener("change", event => {
 root.addEventListener("click", event => {
   const target = event.target;
   if (!(target instanceof Element)) return;
-  if (suppressArmyClick && target.closest("[data-army-placement]")) {
-    suppressArmyClick = false;
+  if (dragState.suppressClick && target.closest("[data-army-placement]")) {
+    dragState.suppressClick = false;
     event.preventDefault();
     return;
   }
@@ -1773,202 +1739,6 @@ root.addEventListener("click", event => {
   const x = Math.round((event.clientX - rect.left - Number(canvas.dataset.offsetX ?? 0)) / snap);
   const y = Math.round((event.clientY - rect.top - Number(canvas.dataset.offsetY ?? 0)) / snap);
   handleMissionCell(x, y);
-});
-
-root.addEventListener("pointerdown", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const armyPlacement = target.closest<HTMLElement>("[data-army-placement]");
-  if (armyPlacement && event.button === 0 && armyPlacement.dataset.placementId) {
-    armyDragDraft = { placementId: armyPlacement.dataset.placementId, startX: event.clientX, startY: event.clientY, pointerId: event.pointerId, dragging: false };
-  }
-  const port = target.closest<HTMLElement>('[data-mission-port="output"]');
-  if (!port || missionInteractionMode === "add") return;
-  pendingMissionPlugFromId = port.dataset.nodeId ?? null;
-  if (!pendingMissionPlugFromId) return;
-  missionPlugDownX = event.clientX;
-  missionPlugDownY = event.clientY;
-  port.closest<HTMLElement>("[data-mission-node]")?.classList.add("is-route-source");
-  event.preventDefault();
-  updateMissionPlugDraft(event.clientX, event.clientY);
-});
-
-let linkedContextKey: string | null = null;
-let linkedMapKey: string | null = null;
-function setLinkedContext(key: string | null): void {
-  if (linkedContextKey === key) return;
-  if (linkedContextKey)
-    root!.querySelectorAll('.context-sidebar [data-key="' + linkedContextKey + '"]').forEach(element => element.classList.remove("is-linked"));
-  linkedContextKey = key;
-  if (!key) return;
-  root!.querySelectorAll('.context-sidebar [data-key="' + key + '"]').forEach(element => {
-    element.classList.add("is-linked");
-    element.scrollIntoView({ block: "nearest" });
-  });
-}
-
-root.addEventListener("mouseover", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
-  if (nodeElement) {
-    setLinkedMapNodes(null);
-    const node = currentMission()?.floors.flatMap(floor => floor.nodes).find(item => item.id === nodeElement.dataset.nodeId);
-    if (!node) return;
-    let key: string | null = null;
-    if (node.kind === "Quest" && node.questId)
-      key = workspace.quests.find(item => item.definition.id === node.questId)?.key ?? null;
-    else if ((node.kind === "Battle" || node.kind === "Boss") && node.armyId)
-      key = workspace.armies.find(item => item.id === node.armyId || item.key === node.armyId)?.key ?? null;
-    setLinkedContext(key);
-    return;
-  }
-  const contextEntry = target.closest<HTMLElement>(".context-sidebar [data-key]");
-  if (contextEntry) {
-    setLinkedContext(null);
-    setLinkedMapNodes(contextEntry.dataset.key ?? null);
-    return;
-  }
-  setLinkedContext(null);
-  setLinkedMapNodes(null);
-});
-
-function setLinkedMapNodes(key: string | null): void {
-  if (linkedMapKey === key) return;
-  root!.querySelectorAll("[data-mission-node].is-linked").forEach(element => element.classList.remove("is-linked"));
-  linkedMapKey = key;
-  if (!key) return;
-  const mission = currentMission();
-  if (!mission) return;
-  const quest = workspace.quests.find(item => item.key === key);
-  const army = workspace.armies.find(item => item.key === key);
-  if (!quest && !army) return;
-  const nodeIds = new Set<string>();
-  for (const floor of mission.floors) for (const node of floor.nodes) {
-    if (quest && node.kind === "Quest" && node.questId === quest.definition.id) nodeIds.add(node.id);
-    if (army && (node.kind === "Battle" || node.kind === "Boss") && node.armyId && (army.id === node.armyId || army.key === node.armyId)) nodeIds.add(node.id);
-  }
-  root!.querySelectorAll<HTMLElement>("[data-mission-node]").forEach(element => {
-    if (element.dataset.nodeId && nodeIds.has(element.dataset.nodeId)) element.classList.add("is-linked");
-  });
-}
-
-root.addEventListener("mouseout", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const related = event.relatedTarget;
-  const nodeElement = target.closest<HTMLElement>("[data-mission-node]");
-  if (nodeElement && !(related instanceof Element && nodeElement.contains(related)))
-    setLinkedContext(null);
-  const contextEntry = target.closest<HTMLElement>(".context-sidebar [data-key]");
-  if (contextEntry && !(related instanceof Element && contextEntry.contains(related)))
-    setLinkedMapNodes(null);
-});
-
-root.addEventListener("pointermove", event => {
-  if (armyDragDraft && armyDragDraft.pointerId === event.pointerId) {
-    if (!armyDragDraft.dragging && Math.hypot(event.clientX - armyDragDraft.startX, event.clientY - armyDragDraft.startY) > 6) {
-      armyDragDraft.dragging = true;
-      root!.querySelector("[data-army-grid]")?.classList.add("is-army-dragging");
-    }
-    if (armyDragDraft.dragging) {
-      root!.querySelectorAll(".army-grid-cell.is-drop-target").forEach(cell => cell.classList.remove("is-drop-target"));
-      root!.querySelectorAll(".army-grid-placement.is-swap-target").forEach(placement => placement.classList.remove("is-swap-target"));
-      const cell = armyCellAtPoint(event.clientX, event.clientY);
-      if (cell) {
-        const army = currentArmy();
-        const occupant = army ? armyPlacementAtCell(armyCatalog, army, cell.x, cell.y, armyDragDraft.placementId) : undefined;
-        if (occupant) {
-          Array.from(root!.querySelectorAll<HTMLElement>("[data-army-placement]")).find(placement => placement.dataset.placementId === occupant.id)?.classList.add("is-swap-target");
-        } else {
-          root!.querySelector<HTMLElement>('[data-army-cell][data-x="' + cell.x + '"][data-y="' + cell.y + '"]')?.classList.add("is-drop-target");
-        }
-      }
-    }
-  }
-  if (pendingMissionPlugFromId) {
-    // Only a real drag (not a plain click on the plug) drops any route selection.
-    if (Math.hypot(event.clientX - missionPlugDownX, event.clientY - missionPlugDownY) > 6) selectedMissionRouteId = null;
-    updateMissionPlugDraft(event.clientX, event.clientY);
-  }
-});
-
-document.addEventListener("pointerup", event => {
-  const armyDraft = armyDragDraft;
-  if (armyDraft && armyDraft.pointerId === event.pointerId) {
-    armyDragDraft = null;
-    root!.querySelector("[data-army-grid]")?.classList.remove("is-army-dragging");
-    root!.querySelectorAll(".army-grid-cell.is-drop-target").forEach(cell => cell.classList.remove("is-drop-target"));
-    root!.querySelectorAll(".army-grid-placement.is-swap-target").forEach(placement => placement.classList.remove("is-swap-target"));
-    if (armyDraft.dragging) {
-      suppressArmyClick = true;
-      window.setTimeout(() => { suppressArmyClick = false; }, 0);
-      const cell = armyCellAtPoint(event.clientX, event.clientY);
-      if (cell) moveArmyPlacementTo(armyDraft.placementId, cell.x, cell.y);
-    }
-  }
-  const fromNodeId = pendingMissionPlugFromId;
-  if (!fromNodeId) return;
-  const target = event.target;
-  const port = target instanceof Element ? target.closest<HTMLElement>('[data-mission-port="input"]') : null;
-  const toNodeId = port?.dataset.nodeId ?? null;
-  pendingMissionPlugFromId = null;
-  clearMissionPlugDraft();
-  if (!toNodeId) return;
-  if (fromNodeId === toNodeId) {
-    // A plain click on the plug (no drag) is a silent cancel, not an error.
-    if (Math.hypot(event.clientX - missionPlugDownX, event.clientY - missionPlugDownY) > 6)
-      showToast("Drop the plug on a different node.", "warning");
-    return;
-  }
-  connectMissionPlugs(fromNodeId, toNodeId);
-});
-
-root.addEventListener("keydown", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  if (event.key === "Escape" && (selectedMissionRouteId || pendingMissionPlugFromId)) {
-    selectedMissionRouteId = null;
-    pendingMissionPlugFromId = null;
-    clearMissionPlugDraft();
-    render();
-    return;
-  }
-  if (!target.matches("[data-mission-route-id]") || !["Enter", " "].includes(event.key)) return;
-  event.preventDefault();
-  selectedMissionRouteId = target.getAttribute("data-mission-route-id");
-  render();
-});
-
-root.addEventListener("dragstart", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  if (target.closest("[data-mission-port]")) { event.preventDefault(); return; }
-  const node = target.closest<HTMLElement>("[data-mission-node]");
-  if (!node || !event.dataTransfer) return;
-  event.dataTransfer.setData("text/plain", node.dataset.nodeId ?? "");
-  event.dataTransfer.effectAllowed = "move";
-});
-
-root.addEventListener("dragover", event => {
-  const target = event.target;
-  if (!(target instanceof Element) || !target.closest("[data-mission-canvas]")) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-});
-
-root.addEventListener("drop", event => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const canvas = target.closest<HTMLElement>("[data-mission-canvas]");
-  const nodeId = event.dataTransfer?.getData("text/plain");
-  if (!canvas || !nodeId) return;
-  event.preventDefault();
-  const rect = canvas.getBoundingClientRect();
-  const snap = Number(canvas.dataset.snap ?? 120);
-  const x = Math.round((event.clientX - rect.left - Number(canvas.dataset.offsetX ?? 0)) / snap);
-  const y = Math.round((event.clientY - rect.top - Number(canvas.dataset.offsetY ?? 0)) / snap);
-  moveMissionNodeTo(nodeId, x, y);
 });
 
 root.addEventListener("change", event => {

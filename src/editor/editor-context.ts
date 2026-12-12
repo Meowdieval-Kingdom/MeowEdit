@@ -87,5 +87,7 @@ export interface EditorContext {
   addSpeaker(nodeIndex: number): void;
   handleMissionCell(x: number, y: number): void;
   selectMissionNode(nodeId: string): void;
+  connectMissionPlugs(fromNodeId: string, toNodeId: string): void;
+  moveMissionNodeTo(nodeId: string, x: number, y: number): void;
   activeDialogueGraph(): { zoom_in(): void; zoom_out(): void; zoom_reset(): void } | null;
 }
