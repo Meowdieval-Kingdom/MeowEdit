@@ -1,7 +1,8 @@
 import { SPEED_PRESETS, IDLE_ANIMATIONS, ONE_SHOT_ANIMATIONS, FACE_MOODS } from "./performance";
 import dialogueVfxCatalog from "./dialogue-vfx-catalog.json";
 import { VOICE_EVENTS } from "../content/registries";
-import type { ArmyCatalog, DialogueSpeaker, UnitRoster } from "./model";
+import type { ArmyCatalog, DialogueRecord, DialogueSpeaker, QuestRecord, ArmyRecord, MissionRecord, UnitRoster, Workspace } from "./model";
+import type { ValidationIssue } from "./validation";
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -248,4 +249,95 @@ export function guidedStepForAdvancedSection(section: string, steps: string[]): 
     if (index >= 0) return index;
   }
   return 0;
+}
+
+export function humanizeIdentifier(value: string): string {
+  return value.replace(/[-_]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+}
+
+export function renderWorkflowFooter(
+  steps: string[],
+  activeStep: number,
+  completeCopy = "Review complete · ready to export",
+  configured: boolean[] = [],
+  focusMode = false
+): string {
+  const back = focusMode || activeStep === 0 ? ""
+    : actionButton("editor-back", "← Back", "button button-outline");
+  const next = focusMode
+    ? actionButton("mission-back-to-map", "← Back to map", "button button-primary")
+    : activeStep < steps.length - 1
+      ? actionButton("editor-next", "Next · " + escapeHtml(steps[activeStep + 1]) + " →", "button button-primary")
+      : '<span class="workflow-complete">' + escapeHtml(completeCopy) + '</span>';
+  const list = guidedStepListOpen
+    ? '<div class="guided-step-list" role="list">' + steps.map((name, index) =>
+      '<button type="button" role="listitem" class="guided-step-item' + (index === activeStep ? ' is-active' : '') +
+      '" data-action="editor-goto-step" data-step="' + index + '">' +
+      '<span class="guided-step-index">' + String(index + 1).padStart(2, "0") + '</span>' +
+      '<span class="guided-step-name">' + escapeHtml(name) + '</span>' +
+      (configured[index] ? '<span class="guided-step-done" title="Configured">✓</span>' : '') +
+      '</button>').join("") + '</div>'
+    : "";
+  return '<footer class="workflow-footer' + (focusMode ? ' is-focus' : '') + '">' +
+    '<div class="workflow-step-nav">' + back +
+    '<button type="button" class="workflow-step-toggle" data-action="toggle-step-list" aria-expanded="' +
+    String(guidedStepListOpen) + '">Step ' + (activeStep + 1) + ' of ' + steps.length + ' · ' +
+    escapeHtml(steps[activeStep]) + ' <span aria-hidden="true">' + (guidedStepListOpen ? "▴" : "▾") + '</span></button>' +
+    next + '</div>' + list + '</footer>';
+}
+
+export function helpToggleButton(helpVisible: boolean): string {
+  return actionButton("toggle-help", helpVisible ? "Hide help" : "Help", "text-button help-toggle",
+    ' aria-pressed="' + String(helpVisible) + '" aria-label="' + (helpVisible ? "Hide help text" : "Show help text") + '" title="' + (helpVisible ? "Hide help text" : "Show help text") + '"');
+}
+
+export function renderGuidedEditorHeader(context: string, title = "", returnState?: RelatedEditorReturnState, helpVisible = false): string {
+  return '<header class="guided-editor-header"><span class="guided-focus-brand">' +
+    escapeHtml(context) + '</span>' +
+    (title ? '<span class="guided-header-title">' + escapeHtml(title) + '</span>' : "") +
+    '<span class="guided-header-actions">' +
+    (returnState ? actionButton("return-to-parent", "← " + escapeHtml(returnState.label), "button button-return", ' aria-label="Return to ' + escapeHtml(returnState.parent) + '" title="Return to ' + escapeHtml(returnState.parent) + '"') : "") +
+    helpToggleButton(helpVisible) +
+    actionButton("open-full-editor", "Advanced editor", "button button-mode-secondary") +
+    '</span>' +
+    '</header>';
+}
+
+export function renderIssues(issues: ValidationIssue[]): string {
+  const errors = issues.filter(issue => issue.level === "error").length;
+  const warnings = issues.filter(issue => issue.level === "warning").length;
+  return '<section class="validation-card" aria-live="polite">' +
+    '<div class="validation-top"><div><h2>Validation</h2></div>' +
+    '<div class="validation-counts">' + (errors ? '<span class="count count-error">' + errors + ' errors</span>' : '<span class="count count-ok">Ready</span>') +
+    (warnings ? '<span class="count count-warning">' + warnings + (warnings === 1 ? ' note' : ' notes') + '</span>' : "") +
+    '</div></div>' +
+    (issues.length
+      ? '<ul class="issue-list">' + issues.map(issue => '<li class="issue-' + issue.level + '"><span></span>' + escapeHtml(issue.message) + '</li>').join("") + '</ul>'
+      : "") +
+    '</section>';
+}
+
+export function renderValidationSummary(issues: ValidationIssue[]): string {
+  return renderIssues(issues);
+}
+
+export let scratchMode = false;
+export let guidedContextUnmuted = false;
+export let guidedFinalStepActive = true;
+
+export function setScratchMode(value: boolean): void { scratchMode = value; }
+export function setGuidedContextUnmuted(value: boolean): void { guidedContextUnmuted = value; }
+export function setGuidedFinalStepActive(value: boolean): void { guidedFinalStepActive = value; }
+
+export interface RelatedEditorReturnState {
+  parent: "Mission" | "Quest";
+  label: string;
+}
+
+export function selectedItem(workspace: Workspace): DialogueRecord | QuestRecord | ArmyRecord | MissionRecord | null {
+  if (!workspace.selectedType || !workspace.selectedKey) return null;
+  if (workspace.selectedType === "dialogue") return workspace.dialogues.find(item => item.key === workspace.selectedKey) ?? null;
+  if (workspace.selectedType === "quest") return workspace.quests.find(item => item.key === workspace.selectedKey) ?? null;
+  if (workspace.selectedType === "army") return workspace.armies.find(item => item.key === workspace.selectedKey) ?? null;
+  return workspace.missions.find(item => item.key === workspace.selectedKey) ?? null;
 }

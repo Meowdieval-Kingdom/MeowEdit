@@ -1,7 +1,7 @@
 import Drawflow from "drawflow";
 import "drawflow/dist/drawflow.min.css";
 import { dialogueActionsForNode, dialogueMomentName, type DialogueNode, type DialogueRecord } from "./model";
-import { escapeHtml } from "./view";
+import { escapeHtml } from "./fields";
 
 export interface DialogueGraphCallbacks {
   onRouteChange: (nodeId: string, routeIndex: number, targetNodeId: string, redraw: boolean) => void;
