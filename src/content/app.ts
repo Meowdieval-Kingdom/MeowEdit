@@ -1,17 +1,16 @@
 import "./app.css";
 import {
   canCreateSets, canDeleteSets, canEditSet, canPublish, canPublishForSet, getBridgeActions,
-  getBridgeDisplayName, getBridgeFetch, getBridgeRole, getBridgeUserId, TEAM_MISSIONS_SET_ID
+  getBridgeDisplayName, getBridgeRole, getBridgeUserId, TEAM_MISSIONS_SET_ID
 } from "../bridge-context";
 import {
-  createSetRequest, isDraftConflict, publishRequest, saveDraftRequest
+  createSetRequest, isDraftConflict, saveDraftRequest
 } from "./endpoints";
 import { emptyContentSet, namedRef } from "./factory";
 import { escapeHtml } from "./html";
 import { withDeadline } from "../request-timeout";
 import { APP_VERSION } from "./version";
-import { loadSession, saveSession, type EditorTabState, type LastEdited, type PendingEdit } from "./session";
-import { loadPublishedSnapshot, savePublishedSnapshot } from "./snapshots";
+import { loadSession, type EditorTabState, type LastEdited, type PendingEdit } from "./session";
 import { gameCapabilitiesSchema } from "./zod";
 import type { ContentSetDocument, GameCapabilities } from "./types";
 import { validateContentSet, reasonForIssue, type ValidationResult } from "./validation";
@@ -26,12 +25,18 @@ import {
   parseImportedJson, decodeZipText, MAX_IMPORT_FILE_BYTES
 } from "../editor/export";
 import { readStoredZip } from "../editor/zip";
+import {
+  SECTIONS, SECTION_LABELS, SECTION_SINGULAR, localKey, isEmptyDraft, normalizeDraftReporting,
+  normalizeDraftSettings, storage, pruneStaleDrafts, syncSession, writeSession, persistLocal, showToast,
+  RequestError, requestJson, unpublishedCount, fetchPublishedAsDraft,
+  resetSetFromCloud, flashStatus, saveDraft, publishDraft, refreshSets
+} from "./draft-flows";
 import { reloadForStaleChunk } from "../stale-chunk";
 import type { Workspace } from "../editor/model";
 import { createKey } from "../editor/model";
 import { normalizeArmy, normalizeDialogue, normalizeMission, normalizeQuest } from "../editor/import-normalizers";
 
-interface SetSummary {
+export interface SetSummary {
   setId: string;
   name?: string;
   kind?: "missions" | "data";
@@ -63,13 +68,7 @@ interface SetAudit {
   records?: RecordAudit[];
 }
 
-interface LocalRecord {
-  draft: ContentSetDocument;
-  draftVersion: number;
-  publishedPackageId?: string;
-}
-
-interface AppState {
+export interface AppState {
   capabilities: GameCapabilities;
   sets: SetSummary[];
   view: "browser" | "set";
@@ -93,15 +92,7 @@ interface AppState {
   audit?: SetAudit;
 }
 
-type DetailSection = "missions" | "quests" | "armies" | "dialogues";
-const SECTION_LABELS: Record<DetailSection, string> = {
-  missions: "Mission", quests: "Quest", armies: "Army", dialogues: "Dialogue"
-};
-const SECTION_SINGULAR: Record<DetailSection, "mission" | "quest" | "army" | "dialogue"> = {
-  missions: "mission", quests: "quest", armies: "army", dialogues: "dialogue"
-};
-const SECTIONS = Object.keys(SECTION_LABELS) as DetailSection[];
-
+export type DetailSection = "missions" | "quests" | "armies" | "dialogues";
 /** Hash routes keep screens, records and guided steps usable with browser Back/Forward. */
 type AppRoute =
   | { kind: "browser" }
@@ -178,349 +169,16 @@ function editorNavigation(route: Extract<AppRoute, { kind: "editor" }>, navigati
   } else pushRoute(withNav);
 }
 
-function localKey(): string {
-  return "meowedit.v2.sets." + (getBridgeUserId() ?? "local");
-}
 
-function isCurrentDraft(value: unknown): value is ContentSetDocument {
-  const draft = value as Partial<ContentSetDocument> | null;
-  return !!draft && draft.schemaVersion === 2 && !!draft.set &&
-    (draft.set.kind === "missions" || draft.set.kind === "data") &&
-    Array.isArray(draft.quests) && Array.isArray(draft.armies) &&
-    Array.isArray(draft.missions) && Array.isArray(draft.dialogues);
-}
 
-/** A local/cloud draft with no records cannot shadow a published package that has content. */
-function isEmptyDraft(draft: ContentSetDocument): boolean {
-  return draft.missions.length === 0 && draft.quests.length === 0 &&
-    draft.armies.length === 0 && draft.dialogues.length === 0;
-}
 
-const emptyLabel = () => ({ default: "", locales: {} });
-const asRecord = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const asNamedRef = (value: unknown): unknown => {
-  if (typeof value === "string") return value.trim() ? namedRef(value) : undefined;
-  if (value && typeof value === "object" && !Array.isArray(value) && typeof (value as { id?: unknown }).id === "string")
-    return value;
-  return undefined;
-};
-const asNamedRefList = (value: unknown): unknown[] => {
-  if (typeof value === "string") return value ? [namedRef(value)] : [];
-  if (!Array.isArray(value)) return [];
-  return value.map(asNamedRef).filter(Boolean);
-};
 
-/**
- * Converts the published/backend wire draft into the editor's strict v2 shape.
- * The backend accepts both string and NamedRef forms; MeowEdit only authors one.
- */
-function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
-  draft.schemaVersion = 2;
-  draft.set.schemaVersion = 2;
-  const firstArmyId = typeof draft.armies[0]?.id === "string" && draft.armies[0].id.trim() ? draft.armies[0].id : "army-1";
-  const firstQuestId = typeof draft.quests[0]?.id === "string" && draft.quests[0].id.trim() ? draft.quests[0].id : "quest-1";
-  for (const [questIndex, rawQuest] of (draft.quests as unknown as Record<string, unknown>[]).entries()) {
-    if (typeof rawQuest.id !== "string" || !rawQuest.id.trim()) rawQuest.id = `quest-${questIndex + 1}`;
-    if (!rawQuest.title) rawQuest.title = { default: `Quest ${questIndex + 1}`, locales: {} };
-    else if (typeof rawQuest.title === "string") rawQuest.title = { default: rawQuest.title, locales: {} };
-    if (typeof rawQuest.sourceSlot === "number") rawQuest.sourceSlot = String(rawQuest.sourceSlot);
-    else if (rawQuest.sourceSlot == null) rawQuest.sourceSlot = "-1";
-    if (typeof rawQuest.speakerUnitId === "string")
-      rawQuest.speakerUnitId = rawQuest.speakerUnitId.trim() ? namedRef(rawQuest.speakerUnitId) : undefined;
-    else if (rawQuest.speakerUnitId != null && !asNamedRef(rawQuest.speakerUnitId))
-      rawQuest.speakerUnitId = undefined;
 
-    const extension = asRecord(rawQuest.meowEdit);
-    extension.schemaVersion = 2;
-    const links = asRecord(extension.dialogueLinks);
-    for (const slot of ["offer", "active", "completion", "failure"])
-      links[slot] = asNamedRefList(links[slot]);
-    extension.dialogueLinks = links;
-    if (!extension.logicKind) extension.logicKind = "standard";
 
-    const timer = asRecord(extension.timer);
-    for (const key of ["decisionId", "payOutcomeId", "waitOutcomeId", "counterId"])
-      if (!asNamedRef(timer[key])) timer[key] = namedRef("none");
-    if (!Number.isInteger(timer.counterTarget)) timer.counterTarget = 0;
-    if (!timer.counterLabel) timer.counterLabel = emptyLabel();
-    if (!timer.countEvent) timer.countEvent = "any-battle-completed";
-    if (!timer.paymentResource) timer.paymentResource = "sardines";
-    if (!Number.isInteger(timer.paymentAmount)) timer.paymentAmount = 0;
-    if (typeof timer.paymentCompletesImmediately !== "boolean") timer.paymentCompletesImmediately = false;
-    if (!Array.isArray(timer.completionEffects)) timer.completionEffects = [];
-    extension.timer = timer;
 
-    if (extension.killCount == null) extension.killCount = null;
-    else {
-      const killCount = asRecord(extension.killCount);
-      if (!killCount.targetKind) killCount.targetKind = "unit";
-      if (!asNamedRef(killCount.targetId)) killCount.targetId = namedRef("none");
-      if (!Number.isInteger(killCount.count)) killCount.count = 1;
-      extension.killCount = killCount;
-    }
-    for (const key of ["completionEffects", "fetchItems", "battleTargets", "minimumNodeDistances"])
-      if (!Array.isArray(extension[key])) extension[key] = [];
-    rawQuest.meowEdit = extension;
-  }
 
-  for (const [armyIndex, rawArmy] of (draft.armies as unknown as Record<string, unknown>[]).entries()) {
-    rawArmy.schemaVersion = 2;
-    if (typeof rawArmy.id !== "string" || !rawArmy.id.trim()) rawArmy.id = `army-${armyIndex + 1}`;
-    if (!rawArmy.name) rawArmy.name = { default: `Army ${armyIndex + 1}`, locales: {} };
-    else if (typeof rawArmy.name === "string") rawArmy.name = { default: rawArmy.name, locales: {} };
-    if (!Array.isArray(rawArmy.units)) rawArmy.units = [];
-    for (const rawUnit of rawArmy.units as unknown as Record<string, unknown>[]) {
-      if (!asNamedRef(rawUnit.unitId)) rawUnit.unitId = namedRef("none");
-      if (!Number.isInteger(rawUnit.x)) rawUnit.x = 0;
-      if (!Number.isInteger(rawUnit.y)) rawUnit.y = 0;
-      if (!Array.isArray(rawUnit.spellIds)) rawUnit.spellIds = [];
-    }
-    for (const key of ["spellIds", "blessingIds"]) if (!Array.isArray(rawArmy[key])) rawArmy[key] = [];
-    if (!Array.isArray(rawArmy.CellBlessingPicks)) rawArmy.CellBlessingPicks = [];
-  }
 
-  for (const [missionIndex, rawMission] of (draft.missions as unknown as Record<string, unknown>[]).entries()) {
-    rawMission.schemaVersion = 2;
-    if (typeof rawMission.id !== "string" || !rawMission.id.trim()) rawMission.id = `mission-${missionIndex + 1}`;
-    if (!rawMission.name) rawMission.name = { default: `Mission ${missionIndex + 1}`, locales: {} };
-    else if (typeof rawMission.name === "string") rawMission.name = { default: rawMission.name, locales: {} };
-    if (!rawMission.description) rawMission.description = emptyLabel();
-    if (!asNamedRef(rawMission.boardPreviewUnitId)) rawMission.boardPreviewUnitId = namedRef("none");
-    if (!Array.isArray(rawMission.questIds)) rawMission.questIds = [];
-    else rawMission.questIds = rawMission.questIds.map(asNamedRef).filter(Boolean);
-    if (!Array.isArray(rawMission.floors)) rawMission.floors = [];
-    if (!Array.isArray(rawMission.events)) rawMission.events = [];
 
-    for (const rawFloor of rawMission.floors as unknown as Record<string, unknown>[]) {
-      if (!rawFloor.id) rawFloor.id = "floor-1";
-      if (!Number.isInteger(rawFloor.number)) rawFloor.number = 1;
-      if (!rawFloor.mode) rawFloor.mode = "authored";
-      if (!rawFloor.questPoolMode) rawFloor.questPoolMode = "mission";
-      if (!rawFloor.shopPoolMode) rawFloor.shopPoolMode = "mission";
-      if (!Array.isArray(rawFloor.questPoolIds)) rawFloor.questPoolIds = [];
-      if (!Array.isArray(rawFloor.shopPoolKinds)) rawFloor.shopPoolKinds = [];
-      if (!rawFloor.randomSettings) rawFloor.randomSettings = {};
-      const random = asRecord(rawFloor.randomSettings);
-      if (!Number.isInteger(random.nodeCount)) random.nodeCount = 12;
-      if (!Number.isInteger(random.questNodeCount)) random.questNodeCount = 2;
-      if (!Number.isInteger(random.shopNodeCount)) random.shopNodeCount = 3;
-      rawFloor.randomSettings = random;
-      if (!Array.isArray(rawFloor.nodes)) rawFloor.nodes = [];
-      if (!Array.isArray(rawFloor.routes)) rawFloor.routes = [];
-
-      for (const rawNode of rawFloor.nodes as unknown as Record<string, unknown>[]) {
-        if (!rawNode.id) rawNode.id = "node";
-        if (!rawNode.label) rawNode.label = { default: String(rawNode.id), locales: {} };
-        else if (typeof rawNode.label === "string") rawNode.label = { default: rawNode.label, locales: {} };
-        if (!rawNode.kind) rawNode.kind = "Start";
-        if (!Number.isFinite(rawNode.x)) rawNode.x = 0;
-        if (!Number.isFinite(rawNode.y)) rawNode.y = 0;
-        if (!asNamedRef(rawNode.armyId)) rawNode.armyId = namedRef(firstArmyId);
-        if (!asNamedRef(rawNode.questId)) rawNode.questId = namedRef(firstQuestId);
-        if (!asNamedRef(rawNode.enemyFactionId)) rawNode.enemyFactionId = namedRef("Peasants");
-        if (!rawNode.rewardKind) rawNode.rewardKind = "Sardines";
-        if (!Number.isInteger(rawNode.rewardAmount)) rawNode.rewardAmount = 0;
-        if (!asNamedRef(rawNode.rewardContentId)) rawNode.rewardContentId = namedRef("none");
-        if (!rawNode.shopOfferMode) rawNode.shopOfferMode = "generated";
-        if (!Array.isArray(rawNode.shopOffers)) rawNode.shopOffers = [];
-      }
-      for (const rawRoute of rawFloor.routes as unknown as Record<string, unknown>[]) {
-        if (!rawRoute.id) rawRoute.id = "route";
-        if (!rawRoute.fromNodeId) rawRoute.fromNodeId = "";
-        if (!rawRoute.toNodeId) rawRoute.toNodeId = "";
-        if (typeof rawRoute.oneWay !== "boolean") rawRoute.oneWay = false;
-      }
-    }
-
-    if (!rawMission.settings) rawMission.settings = {};
-    const settings = asRecord(rawMission.settings);
-    if (!Number.isInteger(settings.startingLives)) settings.startingLives = 3;
-    if (!Number.isInteger(settings.startingSardines)) settings.startingSardines = 10;
-    if (!Number.isInteger(settings.startingNodeCount)) settings.startingNodeCount = 12;
-    if (!asNamedRef(settings.playerFactionId)) settings.playerFactionId = namedRef("Peasants");
-    if (typeof settings.factionSelectionEnabled !== "boolean") settings.factionSelectionEnabled = true;
-    if (typeof settings.battleShopEnabled !== "boolean") settings.battleShopEnabled = true;
-    if (!Array.isArray(settings.shopPoolKinds)) settings.shopPoolKinds = [];
-    if (!Number.isInteger(settings.questNodeCountPerRandomFloor)) settings.questNodeCountPerRandomFloor = 2;
-    if (!Number.isInteger(settings.shopNodeCountPerRandomFloor)) settings.shopNodeCountPerRandomFloor = 3;
-    if (!Number.isInteger(settings.nodeGrowthPerFloor)) settings.nodeGrowthPerFloor = 2;
-    if (typeof settings.continueWithGeneratedFloors !== "boolean") settings.continueWithGeneratedFloors = false;
-    if (typeof settings.blessingsEnabled !== "boolean") settings.blessingsEnabled = true;
-    if (typeof settings.restoreArmyAfterLoss !== "boolean") settings.restoreArmyAfterLoss = true;
-    rawMission.settings = settings;
-
-    for (const rawEvent of rawMission.events as unknown as Record<string, unknown>[]) {
-      if (!rawEvent.id) rawEvent.id = "event";
-      if (!rawEvent.trigger) rawEvent.trigger = "mission-start";
-      if (!Number.isInteger(rawEvent.floorNumber)) rawEvent.floorNumber = 0;
-      if (rawEvent.nodeId === "") rawEvent.nodeId = undefined;
-      if (!Array.isArray(rawEvent.conditions)) rawEvent.conditions = [];
-      if (!Array.isArray(rawEvent.actions)) rawEvent.actions = [];
-      if (!rawEvent.oneShot) rawEvent.oneShot = "per-run";
-    }
-  }
-
-  for (const [dialogueIndex, rawDialogue] of (draft.dialogues as unknown as Record<string, unknown>[]).entries()) {
-    rawDialogue.schemaVersion = 2;
-    if (typeof rawDialogue.sequenceId !== "string" || !rawDialogue.sequenceId.trim())
-      rawDialogue.sequenceId = `dialogue-${dialogueIndex + 1}`;
-    if (!Array.isArray(rawDialogue.nodes)) rawDialogue.nodes = [];
-    const rawNodes = rawDialogue.nodes as Record<string, unknown>[];
-    if (!rawDialogue.startNodeId && (rawNodes[0] as { id?: string } | undefined)?.id)
-      rawDialogue.startNodeId = (rawNodes[0] as { id: string }).id;
-    if (!rawDialogue.pauseMode) rawDialogue.pauseMode = "pause";
-    if (!Number.isFinite(rawDialogue.defaultCharactersPerSecond) || Number(rawDialogue.defaultCharactersPerSecond) <= 0)
-      rawDialogue.defaultCharactersPerSecond = 30;
-
-    for (const rawNode of rawNodes) {
-      if (!rawNode.id) rawNode.id = "node";
-      if (!rawNode.headline) rawNode.headline = emptyLabel();
-      else if (typeof rawNode.headline === "string") rawNode.headline = { default: rawNode.headline, locales: {} };
-      if (rawNode.textSpeed == null) rawNode.textSpeed = "default";
-      if (!Array.isArray(rawNode.speakers)) rawNode.speakers = [];
-      if (!Array.isArray(rawNode.segments)) rawNode.segments = [];
-      if (!Array.isArray(rawNode.actions)) rawNode.actions = [];
-
-      for (const rawAction of rawNode.actions as unknown as Record<string, unknown>[]) {
-        if (rawAction.targetNodeId == null) rawAction.targetNodeId = "";
-        else if (typeof rawAction.targetNodeId !== "string") rawAction.targetNodeId = String(rawAction.targetNodeId);
-        if (!rawAction.label) rawAction.label = emptyLabel();
-        else if (typeof rawAction.label === "string") rawAction.label = { default: rawAction.label, locales: {} };
-      }
-      for (const rawSegment of rawNode.segments as unknown as Record<string, unknown>[]) {
-        if (!Array.isArray(rawSegment.speakerIds)) rawSegment.speakerIds = [];
-        if (!rawSegment.text) rawSegment.text = emptyLabel();
-        else if (typeof rawSegment.text === "string") rawSegment.text = { default: rawSegment.text, locales: {} };
-      }
-      for (const rawSpeaker of rawNode.speakers as unknown as Record<string, unknown>[]) {
-        if (!rawSpeaker.id) rawSpeaker.id = "speaker";
-        if (!rawSpeaker.displayName) rawSpeaker.displayName = emptyLabel();
-        else if (typeof rawSpeaker.displayName === "string") rawSpeaker.displayName = { default: rawSpeaker.displayName, locales: {} };
-        if (!rawSpeaker.side) rawSpeaker.side = "left";
-        if (!rawSpeaker.mood) rawSpeaker.mood = "Normal";
-        if ("defaultVfx" in rawSpeaker) delete rawSpeaker.defaultVfx;
-      }
-    }
-  }
-  return draft;
-}
-
-/** Runs the compatibility normalizer and reports whether it changed anything. */
-function normalizeDraftReporting(draft: ContentSetDocument): boolean {
-  const before = JSON.stringify(draft);
-  normalizeDraft(draft);
-  return before !== JSON.stringify(draft);
-}
-
-/**
- * Older caches may predate the mission settings flags. Default the missing
- * booleans to true on any loaded draft so validation never fails on a phantom
- * "expected boolean" error for records saved before the flags existed.
- */
-function normalizeDraftSettings(draft: ContentSetDocument): ContentSetDocument {
-  for (const mission of draft.missions) {
-    const settings = mission.settings as { blessingsEnabled?: boolean; restoreArmyAfterLoss?: boolean };
-    if (settings.blessingsEnabled === undefined) settings.blessingsEnabled = true;
-    if (settings.restoreArmyAfterLoss === undefined) settings.restoreArmyAfterLoss = true;
-  }
-  return draft;
-}
-
-function rawStorage(): Record<string, unknown> {
-  try {
-    const value = JSON.parse(localStorage.getItem(localKey()) ?? "{}") as unknown;
-    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Drop stale cached drafts once at startup so no reader has to guard against them. */
-function pruneStaleDrafts(): void {
-  const raw = rawStorage();
-  let changed = false;
-  for (const [setId, value] of Object.entries(raw)) {
-    if (!isCurrentDraft((value as Partial<LocalRecord> | null)?.draft)) {
-      delete raw[setId];
-      changed = true;
-    }
-  }
-  if (changed) {
-    try { localStorage.setItem(localKey(), JSON.stringify(raw)); } catch { /* storage unavailable; pruning is best-effort */ }
-  }
-}
-
-function storage(): Record<string, LocalRecord> {
-  return rawStorage() as Record<string, LocalRecord>;
-}
-
-function writeSession(state: AppState): void {
-  saveSession({
-    help: state.help, savedAt: state.savedAt, setId: state.setId || null,
-    lastEdited: state.lastEdited, recent: state.recent,
-    pending: state.pending, unpublished: state.unpublished, tabs: state.tabs
-  });
-}
-
-function syncSession(state: AppState): void {
-  state.savedAt = new Date().toISOString();
-  writeSession(state);
-}
-
-function persistLocal(state: AppState): void {
-  const records = storage();
-  records[state.setId] = {
-    draft: state.draft,
-    draftVersion: state.draftVersion,
-    publishedPackageId: state.publishedPackageId
-  };
-  try {
-    localStorage.setItem(localKey(), JSON.stringify(records));
-    syncSession(state);
-  } catch {
-    state.status = "Local storage is full; the draft could not be cached.";
-    showToast("Local storage is full. Changes may not be saved.", "warning");
-  }
-}
-
-function showToast(message: string, kind: "success" | "warning" | "error" = "success"): void {
-  let region = document.querySelector<HTMLElement>("#toast-region");
-  if (!region) {
-    region = document.createElement("div");
-    region.id = "toast-region";
-    region.className = "toast-region";
-    region.setAttribute("aria-live", "polite");
-    document.body.append(region);
-  }
-  const toast = document.createElement("div");
-  toast.className = "toast" + (kind === "success" ? "" : " toast-" + kind);
-  toast.innerHTML = '<span class="toast-mark">' + (kind === "success" ? "✓" : "!") + "</span><span>" + escapeHtml(message) + "</span>";
-  region.append(toast);
-  window.setTimeout(() => {
-    toast.classList.add("is-leaving");
-    window.setTimeout(() => toast.remove(), 250);
-  }, 3200);
-}
-
-class RequestError extends Error {
-  constructor(message: string, readonly status: number, readonly body?: unknown) {
-    super(message);
-    this.name = "RequestError";
-  }
-}
-
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const request = getBridgeFetch();
-  if (!request) throw new Error("The authenticated Bridge connection is unavailable.");
-  const { response, body } = await withDeadline(async signal => {
-    const result = await request(path, { ...init, signal });
-    return { response: result, body: await result.json().catch(() => null) as (T & { error?: string }) | null };
-  }, undefined, init?.signal);
-  if (!response.ok) throw new RequestError(body?.error ?? "The request failed (" + response.status + ").", response.status, body);
-  if (body == null) throw new RequestError("The server returned an empty response.", response.status);
-  return body as T;
-}
 
 async function loadCapabilities(): Promise<GameCapabilities> {
   let raw: unknown;
@@ -742,110 +400,8 @@ function markRecordEdited(state: AppState, workspaceId: string, section: string,
   syncSession(state);
 }
 
-function markSetSaved(state: AppState, setId: string): void {
-  state.pending = state.pending.filter(item => item.setId !== setId);
-  if (!state.unpublished.includes(setId)) state.unpublished = [...state.unpublished, setId];
-  syncSession(state);
-}
 
-function unpublishedCount(setId: string): number {
-  const published = loadPublishedSnapshot(setId);
-  const current = storage()[setId]?.draft;
-  if (!published || !current) return 0;
-  let count = 0;
-  for (const section of SECTIONS) {
-    const before = published[section] as unknown[];
-    const after = current[section] as unknown[];
-    for (let index = 0; index < Math.max(before.length, after.length); index++)
-      if (JSON.stringify(before[index]) !== JSON.stringify(after[index])) count += 1;
-  }
-  return count;
-}
 
-function markSetPublished(state: AppState, setId: string): void {
-  state.pending = state.pending.filter(item => item.setId !== setId);
-  state.unpublished = state.unpublished.filter(id => id !== setId);
-  syncSession(state);
-}
-
-/** Rebuilds an authoring draft from the live published package (no browser-local snapshot). */
-async function fetchPublishedAsDraft(state: AppState, setId: string): Promise<ContentSetDocument | null> {
-  const packageId = state.sets.find(item => item.setId === setId)?.publishedPackageId
-    ?? storage()[setId]?.publishedPackageId;
-  if (!packageId) return null;
-  const pkg = await requestJson<{ files: Array<{ path: string; content: string }> }>(
-    "/v1/content/missions/" + encodeURIComponent(packageId));
-  let files: Map<string, Record<string, unknown>>;
-  try {
-    files = new Map(pkg.files.map(file => [file.path, JSON.parse(file.content) as Record<string, unknown>]));
-  } catch {
-    return null;
-  }
-  const setDocument = files.get("set.json") ?? {};
-  const extension = files.get("extensions/meowedit-v1.json") as { quests?: unknown[] } | undefined;
-  const quests = ((files.get("quests/Definitions.json") as { quests?: unknown[] } | undefined)?.quests ?? [])
-    .map((quest, index) => ({ ...(quest as object), meowEdit: extension?.quests?.[index] ?? {} }));
-  const draft = {
-    schemaVersion: 2,
-    set: setDocument,
-    quests,
-    armies: (files.get("armies/ArmyConfigurations.json") as { armies?: unknown[] } | undefined)?.armies ?? [],
-    missions: (files.get("missions/Missions.json") as { missions?: unknown[] } | undefined)?.missions ?? [],
-    dialogues: [...files.entries()]
-      .filter(([path]) => path.startsWith("dialogues/") && path.endsWith(".json"))
-      .map(([, value]) => structuredClone(value))
-  } as unknown as ContentSetDocument;
-  normalizeDraft(draft);
-  normalizeDraftSettings(draft);
-  let validation = validateContentSet(draft, state.capabilities);
-  if (!validation.valid) {
-    // Older deployed bundles may not know the vfx fields yet. Strip only those
-    // optional fields so a newer published draft can still be opened.
-    for (const dialogue of draft.dialogues) {
-      for (const node of dialogue.nodes ?? []) {
-        for (const segment of node.segments ?? []) {
-          delete (segment as { vfx?: unknown }).vfx;
-          delete (segment as { vfxLoop?: unknown }).vfxLoop;
-        }
-      }
-    }
-    validation = validateContentSet(draft, state.capabilities);
-  }
-  return validation.valid ? draft : null;
-}
-
-/** Replaces the set's local authoring state with a fresh cloud copy. */
-async function resetSetFromCloud(container: HTMLElement, state: AppState, setId: string, published: boolean): Promise<boolean> {
-  try {
-    let draft: ContentSetDocument | null;
-    if (published) draft = await fetchPublishedAsDraft(state, setId);
-    else {
-      const loaded = await requestJson<{ draft: ContentSetDocument; audit?: SetAudit }>(
-        "/v1/editor/mission-sets/" + encodeURIComponent(setId));
-      if (loaded.audit) state.audit = loaded.audit;
-      draft = normalizeDraft(loaded.draft);
-    }
-    if (!draft) return false;
-    if (isEmptyDraft(draft)) {
-      const publishedDraft = await fetchPublishedAsDraft(state, setId).catch(() => null);
-      if (publishedDraft && !isEmptyDraft(publishedDraft)) draft = publishedDraft;
-    }
-    normalizeDraftSettings(draft);
-    clearWorkspace(setId);
-    state.pending = state.pending.filter(item => item.setId !== setId);
-    state.tabs = { ...state.tabs, [setId]: [] };
-    state.draft = structuredClone(draft);
-    state.dirty = false;
-    state.baseline = structuredClone(draft);
-    state.validation = validateContentSet(state.draft, state.capabilities);
-    persistLocal(state);
-    syncSession(state);
-    renderSetView(container, state);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function recordExists(entry: LastEdited): boolean {
   if (entry.workspace === SCRATCH_WORKSPACE)
@@ -1415,7 +971,7 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
       onRecordEdited: (section, key) => markRecordEdited(state, target.workspace, section, key),
       onDiscardRecord: (section, key) => discardRecord(state, target.workspace, section, key),
       onExitDiscard: () => {
-        void resetSetFromCloud(container, state, target.workspace, true).then(ok => {
+        void resetSetFromCloud(container, state, target.workspace, true, renderSetView).then(ok => {
           if (!ok) {
             state.status = "The published version could not be reloaded.";
             renderSetView(container, state);
@@ -2036,7 +1592,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   container.querySelector<HTMLElement>("[data-refresh-cloud]")?.addEventListener("click", () => {
     if (!window.confirm("Discard local edits and reload this set from the backend?")) return;
     const setId = state.setId;
-    void resetSetFromCloud(container, state, setId, false).then(ok => {
+    void resetSetFromCloud(container, state, setId, false, renderSetView).then(ok => {
       if (!ok) {
         state.status = "The saved draft could not be reloaded.";
         renderSetView(container, state);
@@ -2056,7 +1612,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       const setId = state.setId;
       const revertPublished = document.querySelector<HTMLInputElement>("[data-discard-unpublished]")?.checked === true;
       // Always reload the authoritative draft so local edits cannot survive the discard.
-      const ok = await resetSetFromCloud(container, state, setId, revertPublished);
+      const ok = await resetSetFromCloud(container, state, setId, revertPublished, renderSetView);
       if (!ok) {
         state.status = "Could not reload the set from the backend.";
         renderSetView(container, state);
@@ -2178,12 +1734,6 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   });
 }
 
-function flashStatus(container: HTMLElement, state: AppState): void {
-  const element = container.querySelector<HTMLElement>("[data-status]");
-  if (element) element.textContent = state.status;
-}
-
-/** Opens the single classic editor, which owns both Guided and Full modes per category. */
 async function openClassicEditor(container: HTMLElement, state: AppState, selected?: { section: string; index: number }, forceMode?: "guided" | "full"): Promise<void> {
   const route: Extract<AppRoute, { kind: "editor" }> = { kind: "editor", workspace: state.setId };
   if (selected) {
@@ -2213,7 +1763,7 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
       onRecordEdited: (section, key) => markRecordEdited(state, state.setId, section, key),
       onDiscardRecord: (section, key) => discardRecord(state, state.setId, section, key),
       onExitDiscard: () => {
-        void resetSetFromCloud(container, state, state.setId, true).then(ok => {
+        void resetSetFromCloud(container, state, state.setId, true, renderSetView).then(ok => {
           if (!ok) {
             state.status = "The published version could not be reloaded.";
             renderSetView(container, state);
@@ -2258,99 +1808,8 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
   }
 }
 
-async function saveDraft(state: AppState): Promise<string> {
-  if (!state.validation.valid) {
-    state.status = "Fix the validation issues before uploading.";
-    return state.status;
-  }
-  try {
-    const creating = state.draftVersion === 0;
-    const request = creating
-      ? createSetRequest(state.setId, state.draft)
-      : saveDraftRequest(state.draftVersion, state.draft);
-    const result = await requestJson<{ draftVersion: number; currentVersion?: number; code?: string }>(
-      creating ? "/v1/editor/mission-sets" : "/v1/editor/mission-sets/" + encodeURIComponent(state.setId),
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) }
-    );
-    if (isDraftConflict(result)) {
-      state.status = "Draft conflict: the server is at version " + result.currentVersion + ". Reopen the set to refresh.";
-      return state.status;
-    }
-    if (typeof result?.draftVersion !== "number") {
-      state.status = "The server response was missing the draft version; nothing was marked saved.";
-      return state.status;
-    }
-    state.draftVersion = result.draftVersion;
-    state.dirty = false;
-    state.baseline = structuredClone(state.draft);
-    state.status = "Saved changes to " + state.setId + " (v" + result.draftVersion + "). Publish to make them live for players.";
-    markWorkspaceSynced(state.setId, state.draftVersion);
-    markSetSaved(state, state.setId);
-    persistLocal(state);
-    await refreshSets(state);
-    return state.status;
-  } catch (error) {
-    if (error instanceof RequestError && error.status === 409) {
-      const conflict = error.body as { currentVersion?: number } | undefined;
-      state.status = "Draft conflict: the server is at version " + (conflict?.currentVersion ?? "?") + ". Reopen the set to refresh.";
-    } else {
-      state.status = error instanceof Error ? error.message : "Upload failed.";
-    }
-    return state.status;
-  }
-}
 
-async function publishDraft(state: AppState): Promise<string> {
-  if (!canPublishForSet(state.setId) || !state.validation.valid) return state.status;
-  const confirmed = window.confirm(
-    "Publishing resets tester progress. Saves with a different content hash will be deleted at the Adventure gate. Continue?"
-  );
-  if (!confirmed) {
-    state.status = "Publish cancelled.";
-    return state.status;
-  }
-  if (state.dirty || state.pending.some(item => item.setId === state.setId)) {
-    const saved = await saveDraft(state);
-    if (saved.startsWith("Draft conflict") || saved.startsWith("Fix the validation") || saved.startsWith("Upload failed")) return saved;
-  }
-  try {
-    const result = await requestJson<{ packageId: string; contentHash?: string }>(
-      "/v1/editor/mission-sets/" + encodeURIComponent(state.setId) + "/publish",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(publishRequest(state.draftVersion)) }
-    );
-    state.publishedPackageId = result.packageId;
-    savePublishedSnapshot(state.setId, state.draft);
-    markSetPublished(state, state.setId);
-    state.dirty = false;
-    state.baseline = structuredClone(state.draft);
-    state.status = "Published " + result.packageId + "." +
-      (result.contentHash && !result.contentHash.startsWith(result.packageId.split("-").at(-1) ?? "")
-        ? " The editor's local copy differs from the server draft; reopen the set to compare."
-        : "");
-    markWorkspaceSynced(state.setId, state.draftVersion);
-    persistLocal(state);
-    await refreshSets(state);
-    return state.status;
-  } catch (error) {
-    if (error instanceof RequestError && error.status === 409) {
-      state.status = "Draft conflict: reload the set before publishing.";
-    } else {
-      state.status = error instanceof Error ? error.message : "Publish failed.";
-    }
-    return state.status;
-  }
-}
 
-async function refreshSets(state: AppState): Promise<void> {
-  try {
-    const result = await requestJson<{ sets: SetSummary[] }>("/v1/editor/mission-sets");
-    state.sets = result.sets;
-  } catch {
-    // Keep the last known list; local drafts remain visible.
-  }
-}
-
-/** Replays a hash route after the user presses browser Back/Forward. */
 async function restoreRoute(route: AppRoute): Promise<void> {
   const container = appContainer;
   const state = appState;
