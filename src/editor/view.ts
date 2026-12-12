@@ -4,7 +4,6 @@ import type {
   DialogueAction,
   DialogueNode,
   DialogueRecord,
-  DialogueSpeaker,
   ArmyCatalog,
   ArmyCatalogAbility,
   ArmyCatalogLevel,
@@ -25,9 +24,18 @@ import { armyFootprint, armyGridSize, resolveArmyLevel, type ArmyCatalogKind } f
 import { canPublish, getBridgeUserId } from "../bridge-context";
 import type { ValidationIssue } from "./validation";
 import { validateMission, validateDialogue, validateQuest } from "./validation";
-import { FACE_MOODS, IDLE_ANIMATIONS, ONE_SHOT_ANIMATIONS, SPEED_PRESETS, parseDialogueTags } from "./performance";
-import { VOICE_EVENTS, CONDITIONS, ENUMS, findCondition } from "../content/registries";
-import dialogueVfxCatalog from "./dialogue-vfx-catalog.json";
+import { FACE_MOODS, IDLE_ANIMATIONS, parseDialogueTags } from "./performance";
+import { CONDITIONS, ENUMS, findCondition } from "../content/registries";
+import {
+  escapeHtml, inputField, checkboxField, textAreaField, localeExtraInput, selectField, pickerField,
+  toggleField, actionButton, emptyOption, sortedUnits, sortedBlessings, blessingOptionLabel,
+  unitPicker, speakerNameField, speedControls, performanceControls,
+  narratorDefaultsControls, renderAdvancedSectionNav, guidedStepListOpen
+} from "./fields";
+import { renderContextSidebar, CONTEXT_ICONS } from "./sidebar";
+
+export { escapeHtml, toggleGuidedStepList, setGuidedStepListOpen, guidedStepForAdvancedSection } from "./fields";
+export { setContextGroupFolded } from "./sidebar";
 
 export type EditorMode = "guided" | "full";
 export type ArmyAbilityFilters = Record<"spells" | "blessings" | "curses", "all" | "field">;
@@ -51,165 +59,9 @@ export interface MissionViewState {
   selectedRouteId: string | null;
 }
 
-export function escapeHtml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function humanizeIdentifier(value: string): string {
   return value.replace(/[-_]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
-}
-
-function inputField(
-  label: string,
-  path: string,
-  value: unknown,
-  options: { type?: string; hint?: string; min?: number; max?: number; step?: number; placeholder?: string; rerender?: boolean; readOnly?: boolean } = {}
-): string {
-  const type = options.type ?? "text";
-  const numericAttrs = type === "number"
-    ? ' min="' + (options.min ?? 0) + '"' +
-      (options.max === undefined ? "" : ' max="' + options.max + '"') +
-      ' step="' + (options.step ?? 1) + '"'
-    : "";
-  return '<label class="field">' +
-    '<span class="field-label">' + escapeHtml(label) + '</span>' +
-    '<input type="' + type + '" data-bind="' + escapeHtml(path) + '"' +
-    (options.readOnly ? ' readonly' : '') +
-    numericAttrs +
-    (options.rerender ? ' data-rerender="true"' : "") +
-    (options.placeholder ? ' placeholder="' + escapeHtml(options.placeholder) + '"' : "") +
-    ' value="' + escapeHtml(value) + '">' +
-    (options.hint ? '<span class="field-hint help-copy">' + escapeHtml(options.hint) + '</span>' : "") +
-    '</label>';
-}
-
-function checkboxField(label: string, path: string, checked: boolean, hint = ""): string {
-  return '<label class="field field-checkbox">' +
-    '<span class="field-label">' + escapeHtml(label) + '</span>' +
-    '<input type="checkbox" data-bind="' + escapeHtml(path) + '"' + (checked ? ' checked' : '') + '>' +
-    (hint ? '<span class="field-hint help-copy">' + escapeHtml(hint) + '</span>' : "") +
-    '</label>';
-}
-
-function textAreaField(label: string, path: string, value: unknown, hint = "", rows = 3): string {
-  return '<label class="field">' +
-    '<span class="field-label">' + escapeHtml(label) + '</span>' +
-    '<textarea rows="' + rows + '" data-bind="' + escapeHtml(path) + '">' + escapeHtml(value) + '</textarea>' +
-    (hint ? '<span class="field-hint help-copy">' + escapeHtml(hint) + '</span>' : "") +
-    '</label>';
-}
-
-/** Secondary locale editor (Advanced only): edits the preserved `de` variant of one field. */
-function localeExtraInput(locales: Record<string, Record<string, string>> | undefined, fieldPath: string): string {
-  return '<details class="locale-extra"><summary>German (de)</summary>' +
-    inputField("Deutsch (de)", "locales.de." + fieldPath, locales?.[fieldPath]?.de ?? "", { placeholder: "Optional German text" }) +
-    "</details>";
-}
-
-function selectField(
-  label: string,
-  path: string,
-  value: string | number,
-  options: Array<[string, string]>,
-  hint = "",
-  rerender = false,
-  optionalNumber = false
-): string {
-  const optionMarkup = options.map(([optionValue, optionLabel]) =>
-    '<option value="' + escapeHtml(optionValue) + '"' +
-    (String(value) === optionValue ? " selected" : "") +
-    '>' + escapeHtml(optionLabel) + '</option>'
-  ).join("");
-  return '<label class="field">' +
-    '<span class="field-label">' + escapeHtml(label) + '</span>' +
-    '<select data-bind="' + escapeHtml(path) + '"' +
-    (typeof value === "number" ? ' data-number="true"' : "") +
-    (optionalNumber ? ' data-optional-number="true"' : "") +
-    (rerender ? ' data-rerender="true"' : "") + '>' + optionMarkup + '</select>' +
-    (hint ? '<span class="field-hint help-copy">' + escapeHtml(hint) + '</span>' : "") +
-    '</label>';
-}
-
-function pickerField(id: string, label: string, value: string | number, options: Array<[string, string, string?]>): string {
-  const optionMarkup = options.map(([optionValue, optionLabel, title]) =>
-    '<option value="' + escapeHtml(optionValue) + '"' + (String(value) === optionValue ? " selected" : "") +
-    (title ? ' title="' + escapeHtml(title) + '"' : "") + '>' + escapeHtml(optionLabel) + '</option>'
-  ).join("");
-  return '<label class="field"><span class="field-label">' + escapeHtml(label) + '</span><select id="' + escapeHtml(id) + '">' + optionMarkup + '</select></label>';
-}
-
-function toggleField(label: string, path: string, value: boolean, hint = ""): string {
-  return '<label class="toggle-field">' +
-    '<span><strong>' + escapeHtml(label) + '</strong>' +
-    (hint ? '<small class="help-copy">' + escapeHtml(hint) + '</small>' : "") +
-    '</span>' +
-    '<input type="checkbox" data-bind="' + escapeHtml(path) + '"' + (value ? " checked" : "") + '>' +
-    '<span class="toggle-track" aria-hidden="true"></span>' +
-    '</label>';
-}
-
-function actionButton(action: string, label: string, className = "button button-quiet", extra = ""): string {
-  return '<button type="button" class="' + className + '" data-action="' + action + '"' + extra + '>' + label + '</button>';
-}
-
-function emptyOption(options: Array<[string, string]>, value: string): Array<[string, string]> {
-  return value && !options.some(([candidate]) => candidate === value)
-    ? [[value, value + " (not in roster)"], ...options]
-    : options;
-}
-
-function sortedUnits(roster: UnitRoster): UnitRoster["units"] {
-  return [...roster.units].sort((a, b) =>
-    a.displayName.localeCompare(b.displayName)
-    || ((a.level ?? 1) - (b.level ?? 1))
-    || a.faction.localeCompare(b.faction)
-    || a.id.localeCompare(b.id));
-}
-
-function sortedBlessings(catalog: ArmyCatalog): ArmyCatalog["blessings"] {
-  return [...catalog.blessings].sort((a, b) =>
-    a.name.localeCompare(b.name) || ((a.level ?? 1) - (b.level ?? 1)) || a.id.localeCompare(b.id));
-}
-
-function blessingOptionLabel(item: ArmyCatalog["blessings"][number]): string {
-  return item.name + " · Level " + (item.level ?? 1);
-}
-
-function unitOptions(roster: UnitRoster): Array<[string, string]> {
-  return sortedUnits(roster).map(unit => [
-    unit.id,
-    unit.displayName + (unit.level ? " · Level " + unit.level : "") + " · " + unit.faction
-  ]);
-}
-
-function unitPicker(label: string, path: string, value: string, roster: UnitRoster, hint = ""): string {
-  const options: Array<[string, string]> = [["", "Narration · no character"], ...unitOptions(roster)];
-  return selectField(label, path, value, emptyOption(options, value), hint, true);
-}
-
-function speakerNameField(
-  label: string,
-  path: string,
-  value: string,
-  unitId: string,
-  roster: UnitRoster,
-  lockedToRosterName = false
-): string {
-  const unit = roster.units.find(candidate => candidate.id === unitId);
-  if (!lockedToRosterName || !unit) {
-    return inputField(label, path, value, {
-      placeholder: "Name shown in dialogue",
-      hint: unit ? "Filled from the selected character; edit it if the dialogue uses another name." : "Choose a character to fill this name automatically."
-    });
-  }
-  return '<label class="field"><span class="field-label">' + escapeHtml(label) + '</span>' +
-    '<output class="field-output">' + escapeHtml(unit.displayName) + '</output>' +
-    '<span class="field-hint help-copy">Filled from the selected character.</span></label>';
 }
 
 function selectedItem(workspace: Workspace): DialogueRecord | QuestRecord | ArmyRecord | MissionRecord | null {
@@ -246,30 +98,6 @@ function renderDocList(workspace: Workspace, type: "dialogue" | "quest"): string
 }
 
 
-const CONTEXT_ICONS: Record<string, string> = {
-  set: "◆", missions: "🪶", quests: "!", dialogues: "💬", armies: "⚔"
-};
-
-const foldedContextGroups = new Set<string>();
-let contextFoldedLoaded = false;
-let lastContextActiveKey = "";
-const CONTEXT_FOLDED_STORAGE_KEY = "meowedit.context-folded.v1";
-
-function loadContextFoldedGroups(): void {
-  if (contextFoldedLoaded) return;
-  contextFoldedLoaded = true;
-  try {
-    const raw = localStorage.getItem(CONTEXT_FOLDED_STORAGE_KEY);
-    if (raw) for (const id of JSON.parse(raw) as string[]) foldedContextGroups.add(id);
-  } catch { /* storage unavailable (private mode / tests) */ }
-}
-
-export function setContextGroupFolded(id: string, folded: boolean): void {
-  loadContextFoldedGroups();
-  if (folded) foldedContextGroups.add(id);
-  else foldedContextGroups.delete(id);
-  try { localStorage.setItem(CONTEXT_FOLDED_STORAGE_KEY, JSON.stringify([...foldedContextGroups])); } catch { /* ignore */ }
-}
 
 function missionNodeDisplayLabel(node: MissionFloor["nodes"][number], floor: MissionFloor, workspace: Workspace): string {
   if (node.kind !== "Quest") return node.label;
@@ -284,170 +112,6 @@ function missionNodeDisplayLabel(node: MissionFloor["nodes"][number], floor: Mis
   return node.label;
 }
 
-function renderContextSidebar(workspace: Workspace, openKeys: string[] = [], activeKey = ""): string {
-  loadContextFoldedGroups();
-  const open = new Set(openKeys);
-  const effectiveActiveKey = activeKey || workspace.selectedKey || "";
-  const groupMembers = new Map<string, Set<string>>();
-  const leaf = (section: string, key: string, label: string, depth: number) =>
-    '<button type="button" class="context-item context-depth-' + depth + (key === effectiveActiveKey ? " is-active" : "") +
-    '" data-action="editor-switch-tab" data-section="' + escapeHtml(section) + '" data-key="' + escapeHtml(key) + '"' +
-    (key === effectiveActiveKey ? ' aria-current="true"' : "") + '>' +
-    '<span class="context-icon">' + CONTEXT_ICONS[section] + "</span>" + escapeHtml(label) + "</button>";
-  const group = (id: string, label: string, icon: string, children: string, childKeys: string[], depth: number, key = "", section = "") => {
-    const members = new Set<string>();
-    for (const child of childKeys) {
-      if (groupMembers.has(child)) for (const member of groupMembers.get(child)!) members.add(member);
-      else members.add(child);
-    }
-    groupMembers.set(id, members);
-    const hasActive = !!effectiveActiveKey && (members.has(effectiveActiveKey) || key === effectiveActiveKey);
-    const hasOpenTab = (!!key && open.has(key)) || childKeys.some(item => open.has(item)) || [...members].some(member => open.has(member));
-    // A newly activated record unfolds its ancestor branch; a manual fold of the
-    // active record's own group is preserved until the active record changes.
-    if (effectiveActiveKey && effectiveActiveKey !== lastContextActiveKey && members.has(effectiveActiveKey))
-      foldedContextGroups.delete(id);
-    const expanded = !!(children && !foldedContextGroups.has(id) && (hasActive || hasOpenTab));
-    return '<div class="context-group context-depth-' + depth + '">' +
-      '<button type="button" class="context-toggle' + (expanded ? " is-open" : "") +
-      (key && key === effectiveActiveKey ? " is-active" : "") + (hasActive ? " has-active" : "") +
-      '" data-action="context-toggle" data-group="' + escapeHtml(id) + '"' +
-      (key ? ' data-key="' + escapeHtml(key) + '" data-section="' + escapeHtml(section) + '"' : "") + ' aria-expanded="' + expanded + '">' +
-      '<span class="context-caret">' + (expanded ? "▾" : "▸") + '</span><span class="context-icon">' + icon + "</span>" +
-      escapeHtml(label) + "</button>" +
-      '<div class="context-children" data-context-group="' + escapeHtml(id) + '"' + (expanded ? "" : " hidden") + ">" + children + "</div></div>";
-  };
-
-  const dialoguesForQuest = (quest: typeof workspace.quests[number]) => {
-    const keys = new Set<string>();
-    Object.values(quest.extension.dialogueLinks ?? {}).flat().forEach(ref => {
-      const id = typeof ref === "string" ? ref : (ref as { id?: string })?.id;
-      const dialogue = workspace.dialogues.find(item => item.sequence.sequenceId === id || item.key === id);
-      if (dialogue) keys.add(dialogue.key);
-    });
-    return [...keys];
-  };
-  const armiesForQuest = (quest: typeof workspace.quests[number]) => {
-    const keys = new Set<string>();
-    for (const target of quest.extension.battleTargets ?? []) {
-      const rawId = (target as { armyId?: unknown }).armyId;
-      const id = typeof rawId === "string" ? rawId : (rawId as { id?: string } | undefined)?.id;
-      const army = id ? workspace.armies.find(item => item.id === id || item.key === id) : undefined;
-      if (army) keys.add(army.key);
-    }
-    return [...keys];
-  };
-  const dialoguesForMission = (mission: typeof workspace.missions[number]) => {
-    const keys = new Set<string>();
-    for (const event of mission.events ?? []) for (const action of event.actions ?? []) {
-      if ((action as { kind?: string }).kind !== "dialogue") continue;
-      const raw = (action as { sequence?: unknown }).sequence
-        ?? (action as { parameters?: Array<{ key: string; value: unknown }> }).parameters?.find(parameter => parameter.key === "sequence")?.value;
-      const id = typeof raw === "string" ? raw : (raw as { id?: string } | undefined)?.id;
-      const dialogue = id ? workspace.dialogues.find(item => item.sequence.sequenceId === id || item.key === id) : undefined;
-      if (dialogue) keys.add(dialogue.key);
-    }
-    return [...keys];
-  };
-  const questGroup = (quest: typeof workspace.quests[number], depth: number) => {
-    const dialogueKeys = dialoguesForQuest(quest);
-    const armyKeys = armiesForQuest(quest);
-    const children = dialogueKeys.map(key => {
-      const dialogue = workspace.dialogues.find(item => item.key === key)!;
-      return leaf("dialogues", key, dialogue.sequence.sequenceId || key, depth + 1);
-    }).join("") + armyKeys.map(key => {
-      const army = workspace.armies.find(item => item.key === key)!;
-      return leaf("armies", key, army.name || army.id, depth + 1);
-    }).join("");
-    return group("quest:" + quest.key, quest.definition.title || quest.definition.id, CONTEXT_ICONS.quests,
-      children, [...dialogueKeys, ...armyKeys], depth, quest.key, "quests");
-  };
-
-  // Anything already placed under a mission/quest/army branch is not repeated in "Other content".
-  const contextualQuests = new Set(
-    workspace.missions.flatMap(mission => [
-      ...mission.questIds,
-      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.questId).filter(Boolean) as string[])
-    ].flatMap(id => {
-      const quest = workspace.quests.find(item => item.definition.id === id);
-      return quest ? [quest.key] : [];
-    })));
-  const contextualDialogues = new Set([
-    ...workspace.quests.flatMap(dialoguesForQuest),
-    ...workspace.missions.flatMap(dialoguesForMission)
-  ]);
-  const contextualArmies = new Set<string>([
-    ...workspace.missions.flatMap(mission => [
-      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.armyId).filter(Boolean)),
-      ...mission.events.flatMap(event => event.actions.map(action => String(action.armyId ?? ""))).filter(Boolean)
-    ].flatMap(id => {
-      const army = workspace.armies.find(item => item.id === id || item.key === id);
-      return army ? [army.key] : [];
-    })),
-    ...workspace.quests.flatMap(armiesForQuest)
-  ]);
-
-  const missionItems = workspace.missions.map(mission => {
-    const missionQuestIds = [...new Set([
-      ...mission.questIds,
-      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.questId).filter(Boolean) as string[])
-    ])];
-    const questGroups = missionQuestIds.flatMap(id => {
-      const quest = workspace.quests.find(item => item.definition.id === id);
-      return quest ? [questGroup(quest, 2)] : [];
-    });
-    const questDialogueKeys = new Set(missionQuestIds.flatMap(id => {
-      const quest = workspace.quests.find(item => item.definition.id === id);
-      return quest ? dialoguesForQuest(quest) : [];
-    }));
-    const missionDialogueKeys = dialoguesForMission(mission).filter(key => !questDialogueKeys.has(key));
-    const dialogueLinks = missionDialogueKeys.map(key => {
-      const dialogue = workspace.dialogues.find(item => item.key === key)!;
-      return leaf("dialogues", key, dialogue.sequence.sequenceId || key, 2);
-    }).join("");
-    const questArmyKeys = new Set(missionQuestIds.flatMap(id => {
-      const quest = workspace.quests.find(item => item.definition.id === id);
-      return quest ? armiesForQuest(quest) : [];
-    }));
-    const missionArmyIds = [
-      ...mission.floors.flatMap(floor => floor.nodes.map(node => node.armyId).filter(Boolean)),
-      ...mission.events.flatMap(event => event.actions.map(action => String(action.armyId ?? ""))).filter(Boolean)
-    ];
-    const armyLinks = workspace.armies
-      .filter(army => !questArmyKeys.has(army.key) && missionArmyIds.some(id => army.id === id || army.key === id))
-      .map(army => leaf("armies", army.key, army.name || army.id, 2));
-    const childKeys = [
-      ...missionQuestIds.flatMap(id => {
-        const quest = workspace.quests.find(item => item.definition.id === id);
-        return quest ? ["quest:" + quest.key, quest.key] : [];
-      }),
-      ...missionDialogueKeys,
-      ...workspace.armies.filter(army => missionArmyIds.some(id => army.id === id || army.key === id)).map(army => army.key)
-    ];
-    return group("mission:" + mission.key, mission.name || mission.id, CONTEXT_ICONS.missions,
-      questGroups.join("") + dialogueLinks + armyLinks.join(""), childKeys, 1, mission.key, "missions");
-  }).join("");
-
-  const standaloneQuests = workspace.quests.filter(quest => !contextualQuests.has(quest.key));
-  const looseDialogues = workspace.dialogues.filter(dialogue => !contextualDialogues.has(dialogue.key));
-  const looseArmies = workspace.armies.filter(army => !contextualArmies.has(army.key));
-  const others = standaloneQuests.map(quest => questGroup(quest, 1)).join("") +
-    looseDialogues.map(dialogue => leaf("dialogues", dialogue.key, dialogue.sequence.sequenceId || dialogue.key, 1)).join("") +
-    looseArmies.map(army => leaf("armies", army.key, army.name || army.id, 1)).join("");
-  const otherKeys = [
-    ...standaloneQuests.flatMap(quest => ["quest:" + quest.key, quest.key]),
-    ...looseDialogues.map(dialogue => dialogue.key),
-    ...looseArmies.map(army => army.key)
-  ];
-  lastContextActiveKey = effectiveActiveKey;
-  return '<aside class="context-sidebar"><div class="context-heading"><strong>Set context</strong>' +
-    '<button type="button" class="icon-button" data-action="toggle-context" aria-label="Collapse context">×</button></div>' +
-    '<div class="context-list">' +
-    group("missions", "Missions", CONTEXT_ICONS.missions, missionItems,
-      workspace.missions.flatMap(mission => ["mission:" + mission.key, mission.key]), 0) +
-    group("other", "Other content", CONTEXT_ICONS.set, others, otherKeys, 0) +
-    "</div></aside>";
-}
 
 function renderContentPicker(workspace: Workspace): string {
   return '<dialog class="content-picker-dialog" id="content-picker-dialog"><header><div><h2>Open a draft</h2></div><button type="button" class="icon-button" data-action="close-content-picker" aria-label="Close draft picker">×</button></header>' +
@@ -545,61 +209,6 @@ function renderActionCard(
         '</div><p class="field-hint help-copy">The game records this result once for the run. Another choice in the same dialogue can use the same decision ID with a different outcome.</p></div>'
       : actionButton("toggle-decision", "＋ Save a named result", "text-button", ' data-node-index="' + nodeIndex + '" data-index="' + actionIndex + '"')) +
     '</div>';
-}
-
-function speedControls(prefix: string, speed?: { preset?: string; charactersPerSecond?: number }): string {
-  return '<div class="form-grid two performance-speed">' +
-    selectField("Speed", prefix + ".preset", speed?.preset ?? "",
-      [["", "Inherit"], ...SPEED_PRESETS.map(preset => [preset.name, preset.name + " · " + Math.round(34 * preset.multiplier) + " cps"] as [string, string])],
-      "", true) +
-    inputField("Characters / second", prefix + ".charactersPerSecond", speed?.charactersPerSecond ?? "",
-      { type: "number", min: 1, max: 200, placeholder: "Override" }) +
-    '</div>';
-}
-
-function voiceControls(prefix: string, value: { voiceEvent?: string; defaultVoiceEvent?: string; voicePitch?: number; defaultVoicePitch?: number }, narrator = false): string {
-  const eventKey = narrator ? "defaultVoiceEvent" : "voiceEvent";
-  const pitchKey = narrator ? "defaultVoicePitch" : "voicePitch";
-  const event = narrator ? value.defaultVoiceEvent : value.voiceEvent;
-  const pitch = narrator ? value.defaultVoicePitch : value.voicePitch;
-  return '<div class="form-grid two performance-voice">' +
-    selectField("Voice event", prefix + "." + eventKey, event ?? "",
-      [["", "Inherit unit default"], ...VOICE_EVENTS.map(name => [name, name] as [string, string])], "", true) +
-    inputField("Voice pitch ×", prefix + "." + pitchKey, pitch && pitch > 0 ? pitch : "",
-      { type: "number", min: 0.1, max: 5, step: 0.05, placeholder: "Inherit", hint: "Leave empty to inherit." }) +
-    '</div>';
-}
-
-function performanceControls(
-  prefix: string,
-  value: { speed?: { preset?: string; charactersPerSecond?: number }; face?: string; anim?: string; idleAnim?: string; animLoop?: boolean; animSpeed?: number; voiceEvent?: string; voicePitch?: number; vfx?: string; vfxLoop?: boolean },
-  options: { speed?: boolean; face?: boolean; anim?: boolean; idle?: boolean }
-): string {
-  return (options.speed ? speedControls(prefix + ".speed", value.speed) : "") +
-    (options.face ? selectField("Face", prefix + ".face", value.face ?? "",
-      [["", "Inherit"], ...FACE_MOODS.map(mood => [mood, mood] as [string, string])], "", true) : "") +
-    (options.anim ? selectField("One-shot animation", prefix + ".anim", value.anim ?? "",
-      [["", "None"], ...ONE_SHOT_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
-    (options.idle ? selectField("Idle animation", prefix + ".idleAnim", value.idleAnim ?? "",
-      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) : "") +
-    (options.anim ? checkboxField("Loop animation until idle", prefix + ".animLoop", value.animLoop === true) : "") +
-    inputField("Animation speed ×", prefix + ".animSpeed", value.animSpeed ?? "",
-      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
-    voiceControls(prefix, value) +
-    selectField("Portrait VFX", prefix + ".vfx", value.vfx ?? "",
-      [["", "None"], ...dialogueVfxCatalog.vfx.map(name => [name, name] as [string, string])], "", true) +
-    checkboxField("Loop VFX until none", prefix + ".vfxLoop", value.vfxLoop === true);
-}
-
-function narratorDefaultsControls(prefix: string, speaker: DialogueSpeaker): string {
-  return speedControls(prefix + ".defaultSpeed", speaker.defaultSpeed) +
-    selectField("Face", prefix + ".defaultFace", speaker.defaultFace ?? "",
-      [["", "Inherit"], ...FACE_MOODS.map(mood => [mood, mood] as [string, string])], "", true) +
-    selectField("Idle animation", prefix + ".defaultIdleAnim", speaker.defaultIdleAnim ?? "",
-      [["", "Inherit"], ...IDLE_ANIMATIONS.map(name => [name, name] as [string, string])], "", true) +
-    inputField("Animation speed ×", prefix + ".defaultAnimSpeed", speaker.defaultAnimSpeed ?? "",
-      { type: "number", min: 0.1, max: 5, step: 0.1, placeholder: "1" }) +
-    voiceControls(prefix, speaker, true);
 }
 
 function renderSegment(
@@ -740,38 +349,6 @@ function avatarMarkup(
     '</div>';
 }
 
-function renderAdvancedSectionNav(sections: Array<{ id: string; label: string }>): string {
-  return '<nav class="advanced-section-nav" aria-label="Jump to editor section">' +
-    sections.map(section => '<button type="button" data-action="jump-section" data-section="' +
-      escapeHtml(section.id) + '">' + escapeHtml(section.label) + '</button>').join("") +
-    '</nav>';
-}
-
-let guidedStepListOpen = false;
-
-/** The step list is a toggle; Back/Next stay visible on every guided screen. */
-export function toggleGuidedStepList(): void { guidedStepListOpen = !guidedStepListOpen; }
-export function setGuidedStepListOpen(open: boolean): void { guidedStepListOpen = open; }
-
-/** Maps the advanced section currently in view to the matching guided step. */
-export function guidedStepForAdvancedSection(section: string, steps: string[]): number {
-  const candidates: Record<string, string[]> = {
-    "mission-basics": ["Name"], "mission-floors": ["Floors", "Randomizer settings"],
-    "mission-map": ["Node"], "mission-events": ["Events"], "mission-shops": ["Shop pools", "Shop unlocks"],
-    "mission-starting-run": ["Mission settings"], "mission-progression": ["Mission settings", "Review"],
-    "dialogue-sequence": ["Speaker"], "dialogue-moment": ["Speaker"], "dialogue-speakers": ["Speaker"],
-    "dialogue-lines": ["Lines"], "dialogue-choices": ["Choices"], "dialogue-preview": ["Preview"],
-    "quest-basics": ["Basics"], "quest-objective": ["Objective"], "quest-giver": ["Quest giver"],
-    "quest-offer": ["Offer"], "quest-progress": ["In progress"], "quest-reward": ["Reward"],
-    "army-basics": ["Name"], "army-units": ["Choose units"], "army-grid": ["Arrange grid"],
-    "army-spells": ["Army spells"], "army-blessings": ["Blessings"], "army-curses": ["Curses"]
-  };
-  for (const name of candidates[section] ?? []) {
-    const index = steps.indexOf(name);
-    if (index >= 0) return index;
-  }
-  return 0;
-}
 
 export function missionConfiguredSteps(mission: MissionRecord, steps: string[]): boolean[] {
   return steps.map(name => {
