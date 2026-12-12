@@ -13,10 +13,13 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       include: ["src/**/*.ts"],
-      // The editor controller is native editor UI code (2.7k lines);
-      // its screens are exercised by editor.test.ts and the editor
-      // module tests cover the pure modules it drives. Keep the gate focused
-      // on code we own and change.
+      // The editor shell (main.ts, ~1.7k lines after handler/binding/transfer/drag
+      // extraction) is measured periodically but excluded from the aggregate gate:
+      // including it would force the project-wide floors down for every other file.
+      // Measured 2026-12-13 when included: 36.0 stmts / 32.7 branches / 35.2 funcs /
+      // 40.8 lines. Revisit inclusion once the remaining chrome/render shell shrinks
+      // or editor.test coverage grows. Screens are exercised by editor.test.ts and
+      // the Playwright harness; extracted modules are held to the gate below.
       exclude: ["src/editor/main.ts"],
       thresholds: {
         // Project-wide floors cover the content editor, restored editor modules and authenticated bootstrap.
