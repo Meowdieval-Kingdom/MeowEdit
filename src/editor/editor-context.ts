@@ -4,6 +4,7 @@ import type {
 } from "./model";
 import type { RelatedEditorReturnContext } from "./editor-navigation";
 import type { ArmyCatalogKind } from "./army-catalog";
+import type { ContentSetDocument, GameCapabilities } from "../content/types";
 
 export type QuestDialogueSlot = "offer" | "active" | "completion" | "failure";
 export type ArmyAbilityKindName = "spells" | "blessings" | "curses";
@@ -55,6 +56,8 @@ export interface EditorContext {
   currentDialogue(): DialogueRecord | null;
   currentMission(): MissionRecord | null;
   currentMissionFloor(mission?: MissionRecord | null): MissionFloor | null;
+  mountDraft(): ContentSetDocument | null;
+  capabilities: GameCapabilities;
   saveWorkspace(): void;
   syncDraft(): void;
   schedulePersist(): void;
