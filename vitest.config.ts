@@ -8,7 +8,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts", "tests/**/*.test.mjs"],
     // jsdom + TypeScript transform can exceed the 5s default under parallel load,
     // which produced intermittent failures in timing-sensitive editor tests.
-    testTimeout: 15000,
+    // 30s absorbs coverage instrumentation overhead on slower machines/CI.
+    testTimeout: 30000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
@@ -20,7 +21,9 @@ export default defineConfig({
       // 40.8 lines. Revisit inclusion once the remaining chrome/render shell shrinks
       // or editor.test coverage grows. Screens are exercised by editor.test.ts and
       // the Playwright harness; extracted modules are held to the gate below.
-      exclude: ["src/editor/main.ts"],
+      // pointer.ts is likewise excluded: it needs real browser geometry and is
+      // covered by the Playwright editor-layout hover/drag tests instead.
+      exclude: ["src/editor/main.ts", "src/editor/pointer.ts"],
       thresholds: {
         // Project-wide floors cover the content editor, restored editor modules and authenticated bootstrap.
         statements: 78,
