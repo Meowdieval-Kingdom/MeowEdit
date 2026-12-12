@@ -117,6 +117,32 @@ describe("editor", () => {
     expect(document.querySelector<HTMLButtonElement>('[data-action="save-package"]')!.disabled).toBe(false);
   });
 
+  it("creates and links the offer dialogue from the guided quest Offer step", async () => {
+    const draft = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
+    const { mountEditor } = await import("../src/editor/main");
+    mountEditor({
+      setId: "editor-set", draft, capabilities, selected: { section: "quests", index: 0 },
+      forceMode: "guided",
+      onSave: vi.fn(), onDraftChange: vi.fn(), onBack: vi.fn()
+    });
+    // Basics -> Objective -> Quest giver -> Offer.
+    for (let step = 0; step < 3; step++) {
+      await vi.waitFor(() => expect(document.querySelector('[data-action="editor-next"]')).not.toBeNull());
+      document.querySelector<HTMLElement>('[data-action="editor-next"]')!.click();
+    }
+    await vi.waitFor(() => expect(document.querySelector('[data-action="create-quest-dialogue"][data-slot="offer"]')).not.toBeNull());
+    document.querySelector<HTMLElement>('[data-action="create-quest-dialogue"][data-slot="offer"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-action="return-to-parent"]')).not.toBeNull());
+    document.querySelector<HTMLElement>('[data-action="return-to-parent"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-bind="extension.dialogueLinks.offer"]')).not.toBeNull());
+    expect((document.querySelector<HTMLSelectElement>('[data-bind="extension.dialogueLinks.offer"]')!.value)).toBeTruthy();
+    document.querySelector<HTMLElement>('[data-action="save-package"]')!.click();
+    const linked = draft.quests[0].meowEdit?.dialogueLinks?.offer?.[0]?.id;
+    expect(linked).toBeTruthy();
+    expect(draft.quests[0].meowEdit?.dialogueLinks?.offer).toHaveLength(1);
+    expect(linked).toBe(document.querySelector<HTMLSelectElement>('[data-bind="extension.dialogueLinks.offer"]')!.value);
+  });
+
   it("adds, retargets and removes mission event conditions", async () => {
     const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
     const { mountEditor } = await import("../src/editor/main");

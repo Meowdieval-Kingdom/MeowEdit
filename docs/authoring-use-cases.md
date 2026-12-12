@@ -91,8 +91,8 @@ Core jobs: create without manual IDs, continue a draft, make a narrow edit, buil
 | Q5 | Battle targets + Army handoff | Objective step → Create Army on a target, returns to the same target | `battleTargets.I.armyId` | **[done]** |
 | Q6 | Quest giver and writing | Quest Giver → Offer → In Progress steps with text areas (auto-accept is in Full/Advanced) | `speakerUnitId`, `speakerName`, `offerText`, `activeText`, `autoAccept`, `acceptLabel`, `declineLabel` | **[done]** |
 | Q7 | Reward configuration | Objective step: reward kind; foldout amount | `rewardKind`, `rewardAmount`, `rewardContentId` | **[done]** |
-| Q8 | Dialogue links | Dialogue links step: offer + active; foldout completion/failure | four link slots | **[done]** |
-| Q9 | Dialogue create/edit handoff | Review → Create Dialogue per slot, returns to the quest | — | **[done]** |
+| Q8 | Dialogue links | Offer step links/creates the offer (quest-giver) dialogue; In-progress step links/creates the progress dialogue; completion/failure links in Advanced, all summarized at Review | four link slots | **[done]** — matches live unit missions: every quest links `offer` to its giver dialogue |
+| Q9 | Dialogue create/edit handoff | Offer/Progress steps → Create Dialogue per slot (returns to the same guided step and links the slot) or Edit linked dialogue | Same buttons in the Dialogue section | **[done]** |
 | Q10 | Timer project | Objective step chooses the objective; timer fields are in Full/Advanced Progress | `timer.*` | **[done]** |
 | Q11 | Completion effects | Review → effect kind picker, target and author note | `completionEffects` rows | **[done]** |
 | Q12 | Minimum node distances | Objective step → Advanced disclosure with from/to/hops rows | `minimumNodeDistances` rows | **[done]** |

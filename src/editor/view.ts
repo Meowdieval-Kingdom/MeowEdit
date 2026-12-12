@@ -2399,11 +2399,13 @@ function renderGuidedQuestEditor(
       '<p class="field-hint help-copy">Applied to dialogue generated for this quest.</p>' +
       '</details>';
   } else if (step === 3) {
-    screen = '<div class="guided-intro help-copy"><p>Write what the player hears when the quest is offered.</p></div>' +
-      '<div class="guided-fields guided-writing-field">' + textAreaField("Offer text", "definition.offerText", quest.offerText, "Shown when this quest is offered.", 5) + '</div>';
+    screen = '<div class="guided-intro help-copy"><p>Write what the player hears when the quest is offered, or link an authored dialogue the quest giver speaks to start the quest.</p></div>' +
+      '<div class="guided-fields guided-writing-field">' + textAreaField("Offer text", "definition.offerText", quest.offerText, "Shown when this quest is offered.", 5) + '</div>' +
+      dialogueLinkField("Offer dialogue", "extension.dialogueLinks.offer", record.extension.dialogueLinks.offer, workspace, "offer");
   } else if (step === 4) {
-    screen = '<div class="guided-intro help-copy"><p>Write the update the player sees while this quest is underway.</p></div>' +
-      '<div class="guided-fields guided-writing-field">' + textAreaField("In-progress text", "definition.activeText", quest.activeText, "Shown while the quest is underway.", 5) + '</div>';
+    screen = '<div class="guided-intro help-copy"><p>Write the update the player sees while this quest is underway, or link the dialogue played at that point.</p></div>' +
+      '<div class="guided-fields guided-writing-field">' + textAreaField("In-progress text", "definition.activeText", quest.activeText, "Shown while the quest is underway.", 5) + '</div>' +
+      dialogueLinkField("Progress dialogue", "extension.dialogueLinks.active", record.extension.dialogueLinks.active, workspace, "active");
   } else if (step === 5) {
     screen = '<div class="guided-intro help-copy"><p>Choose what the player receives when the quest is complete.</p></div>' +
       '<div class="form-grid two guided-fields">' +
@@ -2428,8 +2430,8 @@ function renderGuidedQuestEditor(
       !!quest.title.trim() || !!quest.description.trim(),
       !!quest.objectiveKind,
       !!quest.speakerUnitId || !!quest.speakerName.trim(),
-      !!quest.offerText.trim(),
-      !!quest.activeText.trim(),
+      !!quest.offerText.trim() || !!record.extension.dialogueLinks.offer,
+      !!quest.activeText.trim() || !!record.extension.dialogueLinks.active,
       quest.rewardAmount > 0 || !!quest.rewardKind,
       false
     ]) +
@@ -2520,7 +2522,7 @@ function renderQuestEditor(
       inputField("Reward content ID", "definition.rewardContentId", quest.rewardContentId, { placeholder: "Optional blessing ID" }) +
       '</div></div>';
     } else if (sectionStep === 4) {
-      screen = '<div class="form-block"><div class="section-heading"><div><h2>Connect authored sequences</h2><p class="help-copy">The game does not read these links yet.</p></div></div>' +
+      screen = '<div class="form-block"><div class="section-heading"><div><h2>Connect authored sequences</h2><p class="help-copy">Linked sequences play at the matching quest moment — the offer sequence is the dialogue the quest giver speaks to start the quest.</p></div></div>' +
       '<div class="form-grid two">' +
       dialogueLinkField("Offer", "extension.dialogueLinks.offer", extension.dialogueLinks.offer, workspace, "offer") +
       dialogueLinkField("Progress", "extension.dialogueLinks.active", extension.dialogueLinks.active, workspace, "active") +

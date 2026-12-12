@@ -12,6 +12,27 @@ const caps = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/game-ca
 const fixture = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
 
 describe("cleanup regressions", () => {
+  it("replaces the primary dialogue link instead of merging the old one back in", () => {
+    const draft = structuredClone(fixture);
+    const ref = (id: string) => ({ id, label: { default: id, locales: {} } });
+    draft.quests[0].meowEdit!.dialogueLinks = {
+      offer: [ref("elder-intro"), ref("second-sequence")], active: [], completion: [], failure: []
+    };
+    const workspace = draftToWorkspace(draft, caps);
+    expect(workspace.quests[0].extension.dialogueLinks.offer).toBe("elder-intro");
+    // Unchanged selection round-trips the full preserved list.
+    workspaceToDraft(draft, workspace, caps);
+    expect(draft.quests[0].meowEdit!.dialogueLinks!.offer!.map(item => item.id)).toEqual(["elder-intro", "second-sequence"]);
+    // A changed selection replaces the primary; preserved extras follow it.
+    workspace.quests[0].extension.dialogueLinks.offer = "replacement-sequence";
+    workspaceToDraft(draft, workspace, caps);
+    expect(draft.quests[0].meowEdit!.dialogueLinks!.offer!.map(item => item.id)).toEqual(["replacement-sequence", "second-sequence"]);
+    // Clearing the selection leaves only the preserved extras.
+    workspace.quests[0].extension.dialogueLinks.offer = "";
+    workspaceToDraft(draft, workspace, caps);
+    expect(draft.quests[0].meowEdit!.dialogueLinks!.offer!.map(item => item.id)).toEqual(["second-sequence"]);
+  });
+
   it("keeps a draft valid after an editor round-trip", () => {
     expect(validateContentSet(fixture, caps).valid).toBe(true);
     const workspace = draftToWorkspace(fixture, caps);

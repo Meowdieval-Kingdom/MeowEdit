@@ -610,9 +610,13 @@ describe("editor rendering", () => {
     expect(speaker).not.toContain('data-bind="definition.offerText"');
     const offer = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided" });
     expect(offer).toContain('data-bind="definition.offerText"');
+    expect(offer).toContain('data-bind="extension.dialogueLinks.offer"');
+    expect(offer).toContain('data-action="create-quest-dialogue" data-slot="offer"');
     expect(offer).not.toContain('data-bind="definition.activeText"');
     const inProgress = renderApp(workspace, rosterFixture, catalog, [], { step: 4, mode: "guided" });
     expect(inProgress).toContain('data-bind="definition.activeText"');
+    expect(inProgress).toContain('data-bind="extension.dialogueLinks.active"');
+    expect(inProgress).toContain('data-action="create-quest-dialogue" data-slot="active"');
     expect(inProgress).not.toContain('data-bind="definition.offerText"');
     const advanced = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
     for (const section of ["details", "objective", "story", "reward", "dialogues", "progress", "effects", "review"]) {

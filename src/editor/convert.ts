@@ -442,7 +442,11 @@ export function workspaceToDraft(
     const definition = record.definition;
     const ext = record.extension;
     const links = (slot: "offer" | "active" | "completion" | "failure", value: string) => {
-      const ids = [...(record.extraDialogueLinks?.[slot] ?? []), ...(value ? [value] : [])]
+      // extraDialogueLinks holds the draft's full slot list; its first entry was the
+      // primary the editor loaded, so the current selection replaces it (keeping any
+      // further preserved refs after it). Merging the old primary back in would make
+      // the slot ambiguous (>1 id), which the game rejects.
+      const ids = [...(value ? [value] : []), ...(record.extraDialogueLinks?.[slot] ?? []).slice(1)]
         .filter((id, index, all) => id && all.indexOf(id) === index);
       return ids.map(id => namedRef(id));
     };
