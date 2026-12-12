@@ -2,6 +2,7 @@ import type { EditorContext } from "./editor-context";
 import { createKey, type QuestRecord } from "./model";
 import { getBridgeUserId } from "../bridge-context";
 import type { ContentSetDocument } from "../content/types";
+import { normalizeQuest } from "./import-normalizers";
 
 export function onQuestAction(ctx: EditorContext, button: HTMLButtonElement, action: string | undefined): boolean {
   switch (action) {case "new-quest": ctx.addQuest(); return true;
@@ -68,7 +69,7 @@ export function onQuestAction(ctx: EditorContext, button: HTMLButtonElement, act
       try { records = JSON.parse(localStorage.getItem("meowedit.v2.sets." + (getBridgeUserId() ?? "local")) ?? "{}"); } catch { /* no library */ }
       const quest = records[setId]?.draft?.quests.find(item => item.id === questId);
       if (!quest) { ctx.showToast("That quest is no longer available.", "warning"); return true; }
-      ctx.workspace.quests.push({ ...structuredClone(quest), key: createKey("quest") } as never);
+      ctx.workspace.quests.push(normalizeQuest(quest, createKey));
       mission.questIds.push(questId);
       ctx.saveWorkspace(); ctx.render();
       ctx.showToast("Quest added from " + setId + ".");

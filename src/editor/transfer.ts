@@ -187,7 +187,7 @@ function mergeMission(ctx: EditorContext, record: MissionRecord): void {
   ctx.activeEditorStep = 0;
 }
 
-function importJsonObject(ctx: EditorContext, value: unknown): number {
+export function importJsonObject(ctx: EditorContext, value: unknown): number {
   if (!value || typeof value !== "object") throw new Error("This file does not contain a MeowEdit content document.");
   const source = value as Record<string, any>;
   let imported = 0;
@@ -234,7 +234,7 @@ function importJsonObject(ctx: EditorContext, value: unknown): number {
   throw new Error("Choose a MeowEdit workspace, an Adventure quest JSON, or a dialogue sequence JSON.");
 }
 
-function importZip(ctx: EditorContext, bytes: Uint8Array): number {
+export function importZip(ctx: EditorContext, bytes: Uint8Array): number {
   const files = readStoredZip(bytes);
   let imported = 0;
   for (const [path, data] of files) {
