@@ -54,6 +54,63 @@ test("hovering a context army links its battle node on the map", async ({ page }
   await expect(page.locator('[data-mission-node][data-node-id="battle-1"]')).toHaveClass(/is-linked/);
 });
 
+test("dragging an army placement to an empty cell moves it", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "desktop") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=armies&mode=full");
+  const placement = page.locator("[data-army-placement]").first();
+  await expect(placement).toBeVisible();
+  const beforeTitle = await placement.getAttribute("title");
+  const target = page.locator('[data-army-cell][data-x="2"][data-y="2"]');
+  await expect(target).toBeVisible();
+  const placementBox = (await placement.boundingBox())!;
+  const targetBox = (await target.boundingBox())!;
+  await page.mouse.move(placementBox.x + placementBox.width / 2, placementBox.y + placementBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(placement).toHaveAttribute("title", /Cell 3, 3/);
+  expect(beforeTitle).not.toContain("Cell 3, 3");
+});
+
+test("dragging a mission plug to an already-connected node reports the duplicate", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "desktop") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=missions&mode=full");
+  const output = page.locator('[data-mission-port="output"][data-node-id="battle-1"]');
+  const input = page.locator('[data-mission-port="input"][data-node-id="start"]');
+  await output.scrollIntoViewIfNeeded();
+  await expect(output).toBeVisible();
+  const outBox = (await output.boundingBox())!;
+  const inBox = (await input.boundingBox())!;
+  await page.mouse.move(outBox.x + outBox.width / 2, outBox.y + outBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(inBox.x + inBox.width / 2, inBox.y + inBox.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator(".toast")).toContainText("already connected");
+});
+
+test("dragging a mission node on the canvas moves it", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "desktop") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=missions&mode=full");
+  const node = page.locator('[data-mission-node][data-node-id="battle-1"]');
+  await node.scrollIntoViewIfNeeded();
+  await expect(node).toBeVisible();
+  const before = await node.getAttribute("style");
+  await node.evaluate(nodeElement => {
+    const canvas = document.querySelector<HTMLElement>("[data-mission-canvas]")!;
+    const rect = canvas.getBoundingClientRect();
+    const snap = Number(canvas.dataset.snap ?? 120);
+    const offsetX = Number(canvas.dataset.offsetX ?? 0);
+    const offsetY = Number(canvas.dataset.offsetY ?? 0);
+    const dataTransfer = new DataTransfer();
+    nodeElement.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+    const clientX = rect.left + offsetX + snap + 10;
+    const clientY = rect.top + offsetY + snap + 10;
+    canvas.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+    canvas.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+  });
+  await expect(node).not.toHaveAttribute("style", before ?? "");
+});
+
 test("clicking a context leaf does not fold its group", async ({ page }, testInfo) => {
   if (testInfo.project.name !== "desktop") return;
   await page.goto("/tests/e2e/harness-editor.html");
