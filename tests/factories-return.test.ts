@@ -11,6 +11,7 @@ import {
 } from "../src/editor/related-return";
 import { exportActiveRecord } from "../src/editor/transfer";
 import { fakeEditorContext } from "./fake-editor-context";
+import { workspaceFixture } from "./fixtures";
 
 const caps = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/game-capabilities.json"), "utf8")) as GameCapabilities;
 const fixture = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
@@ -108,5 +109,65 @@ describe("shared field state and exports", () => {
     const out = structuredClone(draft);
     workspaceToDraft(out, workspace, caps);
     expect(out.dialogues[0].nodes[0].actions[0].meowEdit?.decision).toMatchObject({ id: "bridge-plan", outcomeId: "repair" });
+  });
+});
+
+describe("related return mission branches", () => {
+  it("assigns the created army to the battle node on return", () => {
+    const ctx = fakeEditorContext();
+    const mission = ctx.workspace.missions[0];
+    const battle = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    ctx.selectedMissionNodeId = battle.id;
+    const army = ctx.workspace.armies[0];
+    openRelatedRecord(ctx, "army", army.key, missionRelatedContext(ctx, "army"));
+    returnToRelatedParent(ctx);
+    expect(battle.armyId).toBe(army.id);
+    expect(ctx.workspace.selectedType).toBe("mission");
+  });
+
+  it("assigns the created army to the event replace-army action on return", () => {
+    const ctx = fakeEditorContext();
+    const mission = ctx.workspace.missions[0];
+    mission.events.push({ id: "ev-9", trigger: "battle-lost", actions: [{ kind: "replace-player-army", armyId: "" }] });
+    const army = ctx.workspace.armies[0];
+    openRelatedRecord(ctx, "army", army.key, missionEventArmyContext(ctx, "ev-9"));
+    returnToRelatedParent(ctx);
+    expect(mission.events.find(event => event.id === "ev-9")?.actions[0]).toMatchObject({ armyId: army.id });
+  });
+
+  it("attaches a created quest to its mission node and pool on return", () => {
+    const ctx = fakeEditorContext();
+    const mission = ctx.workspace.missions[0];
+    const quest = ctx.workspace.quests[0];
+    mission.questIds = mission.questIds.filter(id => id !== quest.definition.id);
+    const node = { id: "quest-node-1", label: "Use Quest Name", kind: "Quest" as const, x: 3, y: 0, armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines" as const, rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated" as const, shopOffers: [] };
+    mission.floors[0].nodes.push(node);
+    ctx.selectedMissionNodeId = node.id;
+    openRelatedRecord(ctx, "quest", quest.key, missionRelatedContext(ctx, "quest-node"));
+    returnToRelatedParent(ctx);
+    expect(mission.questIds).toContain(quest.definition.id);
+    expect(node.questId).toBe(quest.definition.id);
+    expect(node.label).toBe(quest.definition.title);
+  });
+
+  it("assigns a created army to the quest battle target on return", () => {
+    const ctx = fakeEditorContext();
+    ctx.workspace.selectedType = "quest";
+    ctx.workspace.selectedKey = ctx.workspace.quests[0].key;
+    const quest = ctx.workspace.quests[0];
+    quest.extension.battleTargets = [{ id: "battle-1", label: "Battle 1", nodeKind: "Battle", floorOffset: 0, armyId: "" }];
+    const army = ctx.workspace.armies[0];
+    openRelatedRecord(ctx, "army", army.key, questRelatedContext(ctx, "army", "battle-1"));
+    returnToRelatedParent(ctx);
+    expect(quest.extension.battleTargets[0].armyId).toBe(army.id);
+  });
+
+  it("returns null contexts without mission or quest and ignores missing records", () => {
+    const ctx = fakeEditorContext({ workspace: { ...workspaceFixture(), missions: [], quests: [] } });
+    expect(missionRelatedContext(ctx, "army")).toBeNull();
+    expect(questRelatedContext(ctx, "army", "battle-1")).toBeNull();
+    const before = ctx.workspace.selectedType;
+    openRelatedRecord(ctx, "quest", "no-such-key", null);
+    expect(ctx.workspace.selectedType).toBe(before);
   });
 });

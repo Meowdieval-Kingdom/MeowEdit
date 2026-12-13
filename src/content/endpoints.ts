@@ -1,4 +1,4 @@
-import type { ContentSetDocument, GameCapabilities, LocalizedText } from "./types";
+import type { ContentSetDocument, GameCapabilities } from "./types";
 
 /** Structured HTTP contract payloads (§8). Bodies have `schemaVersion: 2`; errors are `{ error, code }`. */
 export const ENDPOINT_SCHEMA_VERSION = 2;
@@ -15,7 +15,8 @@ export interface EditorAccessResponse {
 
 export interface MissionSetSummary {
   setId: string;
-  name: LocalizedText;
+  /** Backend list responses omit the display name; local records may carry a plain string. */
+  name?: string;
   displayOrder: number;
   kind: "missions" | "data";
   draftVersion: number;

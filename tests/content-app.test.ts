@@ -351,4 +351,43 @@ describe("set manager and single editor", () => {
     expect(container.querySelector<HTMLButtonElement>("[data-discard-all]")!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>("[data-refresh-cloud]")!.disabled).toBe(false);
   });
+  it("unpublishes a published set as admin and keeps revisions", async () => {
+    setBridgeState({ userId: "author-1", role: "admin", canPublish: true, canDeleteSets: true, actions: { signOut: vi.fn() } });
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-delete="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-status]")!.textContent).toContain("Unpublished published-set"));
+  });
+
+  it("deletes a local-only draft set without a server call", async () => {
+    setBridgeState({ userId: "author-1", role: "admin", canPublish: true, canDeleteSets: true, actions: { signOut: vi.fn() } });
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "draft-only": { draft: makeValidDraft(), draftVersion: 0 }
+    }));
+    setBridgeFetch(async requestPath => {
+      let body: unknown = { sets: [{ setId: "draft-only", draftVersion: 0 }] };
+      if (requestPath === "/v1/editor/capabilities") body = capabilities;
+      else if (requestPath.includes("/v1/editor/mission-sets/")) body = { setId: "draft-only", draftVersion: 0, draft: makeValidDraft() };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-delete="draft-only"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-status]")!.textContent).toContain("Deleted draft-only."));
+    const stored = JSON.parse(localStorage.getItem("meowedit.v2.sets.author-1") ?? "{}") as Record<string, unknown>;
+    expect(stored["draft-only"]).toBeUndefined();
+  });
+
+  it("shows audit authors without crashing on invalid timestamps", async () => {
+    setBridgeFetch(async requestPath => {
+      let body: unknown = { sets: [{
+        setId: "published-set", draftVersion: 1, publishedPackageId: "published-set-abc",
+        lastEditedBy: "Mina", lastEditedAt: "not-a-date"
+      }] };
+      if (requestPath === "/v1/editor/capabilities") body = capabilities;
+      else if (requestPath.includes("/v1/editor/mission-sets/")) body = { setId: "published-set", draftVersion: 1, draft: makeValidDraft() };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    await mountApp(container);
+    expect(container.textContent).toContain("Edited by Mina");
+    expect(container.textContent).not.toContain("Invalid Date");
+  });
 });

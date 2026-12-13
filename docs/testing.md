@@ -11,7 +11,7 @@
 
 CI runs `contract:check`, `test:coverage`, `test:e2e` (with `npx playwright install`) and `build` on pushes to `main` and pull requests targeting `main`, then uploads the Pages artifact.
 
-The aggregate gate includes the authenticated `src/bridge-bootstrap.ts` entrypoint, the structured set/cloud editor, the editor modules under `src/editor/`, the per-set native workspace store, and the one-way boundary conversion to the structured cloud format. The aggregate minimums are 78% statements, 70% branches, 84% functions, and 85% lines. Treat the latest test report as the current measurement; this document intentionally does not freeze a changing test count or percentage.
+The aggregate gate includes the authenticated `src/bridge-bootstrap.ts` entrypoint, the structured set/cloud editor, the editor modules under `src/editor/`, the per-set native workspace store, and the one-way boundary conversion to the structured cloud format. The aggregate minimums are 82% statements, 71% branches, 85% functions, and 88% lines. Treat the latest test report as the current measurement; this document intentionally does not freeze a changing test count or percentage.
 
 The editor controller `src/editor/main.ts` is excluded from the aggregate gate because it is native editor UI code; its screens are exercised by `tests/editor.test.ts` (mount, convert round-trip, workspace store) and the Playwright harness in `tests/e2e/`. Aggregate thresholds can be propped up by small pure modules, so read the per-file table alongside the totals. Do not add coverage-ignore comments solely to improve the percentage.
 

@@ -113,7 +113,10 @@ function normalizeDialogue(value: unknown): DialogueRecord {
         ...(segment.anim ? { anim: String(segment.anim) } : {}),
         ...(segment.idleAnim ? { idleAnim: String(segment.idleAnim) } : {}),
         ...(segment.animSpeed ? { animSpeed: Number(segment.animSpeed) } : {}),
+        ...(segment.animLoop !== undefined ? { animLoop: segment.animLoop } : {}),
         ...(segment.voiceEvent ? { voiceEvent: String(segment.voiceEvent) } : {}),
+        ...(segment.vfx ? { vfx: String(segment.vfx) } : {}),
+        ...(segment.vfxLoop !== undefined ? { vfxLoop: segment.vfxLoop } : {}),
         ...(segment.voicePitch ? { voicePitch: Number(segment.voicePitch) } : {})
       })) : [],
       ...(defaultContinue

@@ -194,4 +194,14 @@ describe("Bridge bootstrap (structured-only)", () => {
     await new Promise(resolve => setTimeout(resolve, 10));
     expect(runtime.mountApp).toHaveBeenCalledTimes(1);
   });
+  it("signs out, resets bridge state, and reloads", async () => {
+    runtime.sessionUser = { id: "user-1" };
+    await import("../src/bridge-bootstrap");
+    await vi.waitFor(() => expect(runtime.mountApp).toHaveBeenCalled());
+    const ctx = await import("../src/bridge-context");
+    ctx.getBridgeActions()?.signOut();
+    await vi.waitFor(() => expect(runtime.signOut).toHaveBeenCalled());
+    await vi.waitFor(() => expect(ctx.getBridgeUserId()).toBeNull());
+    await vi.waitFor(() => expect((location as unknown as { reload: ReturnType<typeof vi.fn> }).reload).toHaveBeenCalled());
+  });
 });

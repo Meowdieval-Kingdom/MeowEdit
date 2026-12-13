@@ -384,3 +384,36 @@ describe("published package fetch and unpublished counting", () => {
     expect(quest.definition.objectiveKind).toBe("Battle");
   });
 });
+
+describe("dialogue import field passthrough", () => {
+  it("preserves speaker defaults, segment performance, and action decisions", () => {
+    const ctx = fakeEditorContext({ workspace: { ...workspaceFixture(), dialogues: [] } });
+    const imported = importJsonObject(ctx, {
+      sequenceId: "rich-dialogue",
+      startNodeId: "opening",
+      nodes: [{
+        id: "opening",
+        headline: "Elder",
+        speakers: [{
+          id: "elder", unitId: "Peasants/Village Elder/1", displayName: "Village Elder", side: "left", mood: "Normal",
+          defaultSpeed: { preset: "slow" }, defaultFace: "Sleeping", defaultIdleAnim: "IdleVariant1",
+          defaultAnimSpeed: 0.5, defaultVoiceEvent: "event:/Sfx/CatSpeech 6 Single", defaultVoicePitch: 0.8
+        }],
+        segments: [{
+          speakerIds: ["elder"], text: "Hello.",
+          speed: { preset: "fast" }, face: "Cute", anim: "Win", idleAnim: "Walk",
+          animSpeed: 1.5, voiceEvent: "event:/Sfx/CatSpeech 8", voicePitch: 1.2, vfx: "ElderAura_Cast", vfxLoop: true
+        }],
+        actions: [{
+          label: "Repair it", targetNodeId: "",
+          meowEdit: { decision: { id: "bridge-plan", label: "Bridge plan", outcomeId: "repair", outcomeLabel: "Repair the bridge" } }
+        }]
+      }]
+    });
+    expect(imported).toBe(1);
+    const node = ctx.workspace.dialogues[0].sequence.nodes[0];
+    expect(node.speakers[0]).toMatchObject({ defaultFace: "Sleeping", defaultIdleAnim: "IdleVariant1", defaultVoicePitch: 0.8 });
+    expect(node.segments[0]).toMatchObject({ face: "Cute", anim: "Win", vfx: "ElderAura_Cast", vfxLoop: true, voicePitch: 1.2 });
+    expect(node.actions[0].decision).toMatchObject({ id: "bridge-plan", outcomeId: "repair" });
+  });
+});

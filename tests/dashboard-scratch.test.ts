@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
 import { mountApp } from "../src/content/app";
+import { createStoredZip } from "../src/editor/zip";
 import { loadScratchWorkspace, SCRATCH_WORKSPACE } from "../src/editor/workspace-store";
 
 const caps = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/game-capabilities.json"), "utf8"));
@@ -102,4 +103,16 @@ describe("dashboard and scratch content", () => {
   });
 
 
+  it("imports a nested workspace ZIP into the scratch workspace", async () => {
+    await mountApp(container);
+    const zip = createStoredZip([{
+      path: "meowdieval-content/workspace.json",
+      content: JSON.stringify({ format: "meowedit-workspace", armies: [{ id: "zip-army", name: "Zip Army", units: [], spellIds: [], blessingIds: [] }] })
+    }]);
+    const file = new File([await zip.arrayBuffer()], "pack.zip", { type: "application/zip" });
+    const input = container.querySelector<HTMLInputElement>("#dashboard-import-file")!;
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(loadScratchWorkspace().armies.some(a => a.id === "zip-army")).toBe(true));
+  });
 });

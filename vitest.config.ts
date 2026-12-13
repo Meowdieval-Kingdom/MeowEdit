@@ -26,10 +26,10 @@ export default defineConfig({
       exclude: ["src/editor/main.ts", "src/editor/pointer.ts"],
       thresholds: {
         // Project-wide floors cover the content editor, restored editor modules and authenticated bootstrap.
-        statements: 78,
-        branches: 70,
-        functions: 84,
-        lines: 85
+        statements: 82,
+        branches: 71,
+        functions: 85,
+        lines: 88,
       }
     }
   }
