@@ -33,3 +33,17 @@ test("full army editor visual baseline", async ({ page }, testInfo) => {
   await expect(page.locator("#app .workspace-main")).toBeVisible();
   await expect(page.locator("#app")).toHaveScreenshot("army-full.png", { animations: "disabled", maxDiffPixelRatio: 0.02 });
 });
+
+test("dashboard mobile visual baseline", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "mobile" || process.platform !== "win32") return;
+  await page.goto("/tests/e2e/harness-app.html");
+  await expect(page.locator("#app")).toBeVisible();
+  await expect(page.locator("#app")).toHaveScreenshot("dashboard-mobile.png", { animations: "disabled", maxDiffPixelRatio: 0.02 });
+});
+
+test("guided dialogue mobile visual baseline", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "mobile" || process.platform !== "win32") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=dialogues&mode=guided");
+  await expect(page.locator("#app .guided-editor")).toBeVisible();
+  await expect(page.locator("#app")).toHaveScreenshot("dialogue-guided-mobile.png", { animations: "disabled", maxDiffPixelRatio: 0.02 });
+});
