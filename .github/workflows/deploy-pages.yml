@@ -50,6 +50,16 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run editor end-to-end tests
         run: npm run test:e2e
+      - name: Upload Playwright test results on failure
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
       - name: Build the static app
         env:
           VITE_NEON_AUTH_BASE_URL: ${{ vars.MEOWEDIT_NEON_AUTH_BASE_URL }}
