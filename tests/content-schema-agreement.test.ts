@@ -78,4 +78,20 @@ describe("JSON Schema / zod agreement (§9.2)", () => {
     const result = agreed(candidate);
     expect(result).toEqual({ jsonSchema: false, zod: false });
   });
+
+  it("accepts omitted optional mission references in both validators", () => {
+    const candidate = structuredClone(validSet) as {
+      missions: Array<Record<string, unknown> & { floors: Array<{ nodes: Array<Record<string, unknown>> }>; settings: Record<string, unknown> }>;
+    };
+    for (const mission of candidate.missions) {
+      delete mission.settings.playerFactionId;
+      for (const floor of mission.floors) for (const node of floor.nodes) {
+        delete node.armyId;
+        delete node.questId;
+        delete node.enemyFactionId;
+        delete node.rewardContentId;
+      }
+    }
+    expect(agreed(candidate)).toEqual({ jsonSchema: true, zod: true });
+  });
 });

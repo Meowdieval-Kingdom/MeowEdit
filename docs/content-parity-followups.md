@@ -34,3 +34,23 @@ Until then: MeowEdit preserves and can author locale variants (Advanced-only
 `de` extras, ADR-0007), the backend stores/serves them inside the single
 package, and the game renders `default`. Live state at noting time: 931
 localized fields across the four published sets, all with empty `locales`.
+
+## F-002 — Backend exemption for the `"none"` no-reference sentinel
+
+Status: **eventual / not scheduled** (noted 2026-12-14)
+
+MeowEdit now omits unset optional mission references (`armyId`, `questId`,
+`enemyFactionId`, `rewardContentId`, settings `playerFactionId`, quest battle
+target `armyId`) instead of emitting `{ id: "none" }`, matching live published
+packages and the backend validator's `!= null` checks. Older drafts and other
+clients may still send `"none"` (the Unity runtime adapter maps it to empty).
+
+Eventual backend hardening in `content.ts`:
+
+- `requireReference` calls for node `armyId`/`questId` should skip `"none"`.
+- `enemyFactionId` and settings `playerFactionId` enum checks should skip `"none"`.
+- Replace-player-army action `army` parameter validation should skip `"none"`
+  (or keep rejecting it, since the editor requires a chosen army there).
+
+Until then, `"none"` on those fields fails backend save/publish with
+misleading errors such as `Node 'start' armyId references missing id 'none'.`

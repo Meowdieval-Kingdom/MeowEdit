@@ -5,8 +5,11 @@ import type { ContentSetDocument, GameCapabilities } from "../src/content/types"
 import { validateContentSet } from "../src/content/validation";
 import { draftToWorkspace, workspaceToDraft } from "../src/editor/convert";
 import { packContentSet } from "../src/content/packer";
+import { normalizeDraft } from "../src/content/draft-flows";
+import { addMission } from "../src/editor/record-factories";
 import { renderApp } from "../src/editor/view";
 import { catalog, dialogueFixture, workspaceFixture } from "./fixtures";
+import { fakeEditorContext } from "./fake-editor-context";
 
 const caps = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/game-capabilities.json"), "utf8")) as GameCapabilities;
 const fixture = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
@@ -144,5 +147,46 @@ describe("cleanup regressions", () => {
     expect(previewBody).not.toContain("Second sentence.");
     expect(html).toContain('data-action="preview-next-line"');
     expect(html).toContain("Line 1 of 2");
+  });
+
+  it("converts a brand-new default mission without 'none' references and keeps it valid", () => {
+    const ctx = fakeEditorContext();
+    ctx.workspace.missions = [];
+    addMission(ctx);
+    const mission = ctx.workspace.missions[0];
+    expect(mission.settings.playerFactionId).toBe("");
+
+    const draft = structuredClone(fixture);
+    const workspace = draftToWorkspace(draft, caps);
+    workspace.missions = [mission];
+    workspaceToDraft(draft, workspace, caps);
+
+    const converted = draft.missions.find(item => item.id === mission.id)!;
+    expect(converted).toBeDefined();
+    expect(converted.settings.playerFactionId).toBeUndefined();
+    for (const floor of converted.floors) for (const node of floor.nodes) {
+      expect(node.armyId).toBeUndefined();
+      expect(node.questId).toBeUndefined();
+      expect(node.enemyFactionId).toBeUndefined();
+      expect(node.rewardContentId).toBeUndefined();
+    }
+    const result = validateContentSet(draft, caps);
+    expect(result.issues.map(issue => issue.message)).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it("preserves omitted node references when normalizing a loaded draft", () => {
+    const draft = JSON.parse(JSON.stringify(fixture)) as ContentSetDocument;
+    for (const floor of draft.missions[0].floors) for (const node of floor.nodes) {
+      delete node.armyId;
+      delete node.questId;
+      delete node.enemyFactionId;
+      delete node.rewardContentId;
+    }
+    delete draft.missions[0].settings.playerFactionId;
+    normalizeDraft(draft);
+    expect(draft.missions[0].floors[0].nodes[0].armyId).toBeUndefined();
+    expect(draft.missions[0].floors[0].nodes[0].questId).toBeUndefined();
+    expect(draft.missions[0].settings.playerFactionId).toBeUndefined();
   });
 });

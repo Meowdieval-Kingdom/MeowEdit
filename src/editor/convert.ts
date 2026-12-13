@@ -25,6 +25,11 @@ import {
 
 const text = (value: { default?: string } | undefined): string => value?.default ?? "";
 const ref = (value: { id?: string } | undefined): string => value?.id ?? "";
+/** Optional mission references treat the legacy "none" sentinel as unset (backend/Unity accept omission). */
+const refOrEmpty = (value: { id?: string } | undefined): string => {
+  const id = ref(value);
+  return id === "none" ? "" : id;
+};
 
 type LocaleMap = Record<string, Record<string, string>>;
 
@@ -231,7 +236,7 @@ export function draftToWorkspace(
         })),
         battleTargets: (ext.battleTargets ?? []).map(target => ({
           id: target.id, label: text(target.label), nodeKind: target.nodeKind,
-          floorOffset: target.floorOffset, armyId: ref(target.armyId)
+          floorOffset: target.floorOffset, armyId: refOrEmpty(target.armyId)
         })),
         killCount: ext.killCount ? {
           targetKind: ext.killCount.targetKind as "unit" | "faction" | "building-faction",
@@ -285,9 +290,9 @@ export function draftToWorkspace(
       shopLevel: floor.shopLevel, randomSettings: { ...floor.randomSettings },
       nodes: floor.nodes.map(node => ({
         id: node.id, label: text(node.label), kind: node.kind as MissionRecord["floors"][number]["nodes"][number]["kind"],
-        x: node.x, y: node.y, armyId: ref(node.armyId), questId: ref(node.questId),
-        enemyFactionId: ref(node.enemyFactionId), rewardKind: node.rewardKind as MissionRecord["floors"][number]["nodes"][number]["rewardKind"],
-        rewardAmount: node.rewardAmount, rewardContentId: ref(node.rewardContentId),
+        x: node.x, y: node.y, armyId: refOrEmpty(node.armyId), questId: refOrEmpty(node.questId),
+        enemyFactionId: refOrEmpty(node.enemyFactionId), rewardKind: node.rewardKind as MissionRecord["floors"][number]["nodes"][number]["rewardKind"],
+        rewardAmount: node.rewardAmount, rewardContentId: refOrEmpty(node.rewardContentId),
         shopOfferMode: node.shopOfferMode === "exact" ? "exact" : "generated",
         shopOffers: node.shopOffers.map(offer => ({ kind: offer.kind as "Unit", contentId: ref(offer.contentId), price: offer.price })),
         ...(node.shopPoolId ? { shopPoolId: ref(node.shopPoolId) } : {}),
@@ -316,7 +321,7 @@ export function draftToWorkspace(
     })),
     settings: {
       startingLives: doc.settings.startingLives, startingSardines: doc.settings.startingSardines,
-      startingNodeCount: doc.settings.startingNodeCount, playerFactionId: ref(doc.settings.playerFactionId),
+      startingNodeCount: doc.settings.startingNodeCount, playerFactionId: refOrEmpty(doc.settings.playerFactionId),
       factionSelectionEnabled: doc.settings.factionSelectionEnabled, battleShopEnabled: doc.settings.battleShopEnabled,
       shopPoolKinds: [...doc.settings.shopPoolKinds] as MissionRecord["settings"]["shopPoolKinds"],
       questNodeCountPerRandomFloor: doc.settings.questNodeCountPerRandomFloor,
@@ -367,12 +372,14 @@ export function workspaceToDraft(
   workspace: Workspace,
   capabilities: GameCapabilities
 ): void {
-  const firstFaction = capabilities.ids.factions[0] ?? "faction";
   const firstSpell = capabilities.ids.spells[0] ?? "spell";
   const firstBlessing = capabilities.ids.blessings[0] ?? "blessing";
   // Empty optional refs use the game's "none" sentinel instead of inventing an id.
   const refTo = (id: string, _fallback: string) => namedRef(id || "none");
   const optional = (id: string) => id ? namedRef(id) : undefined;
+  // Mission node/settings refs are optional on the wire: omit unset refs instead of
+  // emitting "none", which the backend reference/enum validators reject as a real id.
+  const optionalRef = (id: string) => id && id !== "none" ? namedRef(id) : undefined;
   const shopPools = (workspace.shopPools ?? []).map(pool => ({
     schemaVersion: 2 as const,
     id: pool.id,
@@ -499,7 +506,8 @@ export function workspaceToDraft(
         })),
         battleTargets: ext.battleTargets.map((target, targetIndex) => ({
           id: target.id, label: localizedWith(record, `extension.battleTargets.${targetIndex}.label`, target.label), nodeKind: target.nodeKind,
-          floorOffset: target.floorOffset, armyId: refTo(target.armyId, "none")
+          floorOffset: target.floorOffset,
+          ...(optionalRef(target.armyId) ? { armyId: optionalRef(target.armyId) } : {})
         })),
         killCount: ext.killCount ? {
           targetKind: ext.killCount.targetKind, targetId: refTo(ext.killCount.targetId, "none"), count: ext.killCount.count
@@ -557,9 +565,12 @@ export function workspaceToDraft(
         randomSettings: { ...floor.randomSettings },
         nodes: floor.nodes.map((node, nodeIndex) => ({
           id: node.id, label: localizedWith(record, `floors.${floorIndex}.nodes.${nodeIndex}.label`, node.label), kind: node.kind, x: node.x, y: node.y,
-          armyId: refTo(node.armyId, "none"), questId: refTo(node.questId, "none"),
-          enemyFactionId: refTo(node.enemyFactionId, firstFaction), rewardKind: node.rewardKind,
-          rewardAmount: node.rewardAmount, rewardContentId: refTo(node.rewardContentId, "none"),
+          ...(optionalRef(node.armyId) ? { armyId: optionalRef(node.armyId) } : {}),
+          ...(optionalRef(node.questId) ? { questId: optionalRef(node.questId) } : {}),
+          ...(optionalRef(node.enemyFactionId) ? { enemyFactionId: optionalRef(node.enemyFactionId) } : {}),
+          rewardKind: node.rewardKind,
+          rewardAmount: node.rewardAmount,
+          ...(optionalRef(node.rewardContentId) ? { rewardContentId: optionalRef(node.rewardContentId) } : {}),
           shopOfferMode: node.shopOfferMode,
           shopOffers: node.shopOffers.map(offer => ({
             kind: offer.kind, contentId: refTo(offer.contentId, "none"), price: offer.price
@@ -577,7 +588,7 @@ export function workspaceToDraft(
       settings: {
         startingLives: record.settings.startingLives, startingSardines: record.settings.startingSardines,
         startingNodeCount: record.settings.startingNodeCount,
-        playerFactionId: refTo(record.settings.playerFactionId, firstFaction),
+        ...(optionalRef(record.settings.playerFactionId) ? { playerFactionId: optionalRef(record.settings.playerFactionId) } : {}),
         factionSelectionEnabled: record.settings.factionSelectionEnabled,
         battleShopEnabled: record.settings.battleShopEnabled,
         shopPoolKinds: [...record.settings.shopPoolKinds],

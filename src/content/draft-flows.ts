@@ -68,8 +68,6 @@ export function isEmptyDraft(draft: ContentSetDocument): boolean {
 export function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
   draft.schemaVersion = 2;
   draft.set.schemaVersion = 2;
-  const firstArmyId = typeof draft.armies[0]?.id === "string" && draft.armies[0].id.trim() ? draft.armies[0].id : "army-1";
-  const firstQuestId = typeof draft.quests[0]?.id === "string" && draft.quests[0].id.trim() ? draft.quests[0].id : "quest-1";
   for (const [questIndex, rawQuest] of (draft.quests as unknown as Record<string, unknown>[]).entries()) {
     if (typeof rawQuest.id !== "string" || !rawQuest.id.trim()) rawQuest.id = `quest-${questIndex + 1}`;
     if (!rawQuest.title) rawQuest.title = { default: `Quest ${questIndex + 1}`, locales: {} };
@@ -166,12 +164,15 @@ export function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
         if (!rawNode.kind) rawNode.kind = "Start";
         if (!Number.isFinite(rawNode.x)) rawNode.x = 0;
         if (!Number.isFinite(rawNode.y)) rawNode.y = 0;
-        if (!asNamedRef(rawNode.armyId)) rawNode.armyId = namedRef(firstArmyId);
-        if (!asNamedRef(rawNode.questId)) rawNode.questId = namedRef(firstQuestId);
-        if (!asNamedRef(rawNode.enemyFactionId)) rawNode.enemyFactionId = namedRef("Peasants");
+        // Node army/quest/faction/reward refs are optional: preserve omission
+        // (and drop the legacy "none" sentinel) instead of inventing a target.
+        for (const key of ["armyId", "questId", "enemyFactionId", "rewardContentId"]) {
+          const normalized = asNamedRef(rawNode[key]) as { id?: unknown } | undefined;
+          if (normalized && typeof normalized.id === "string" && normalized.id && normalized.id !== "none") rawNode[key] = normalized;
+          else delete rawNode[key];
+        }
         if (!rawNode.rewardKind) rawNode.rewardKind = "Sardines";
         if (!Number.isInteger(rawNode.rewardAmount)) rawNode.rewardAmount = 0;
-        if (!asNamedRef(rawNode.rewardContentId)) rawNode.rewardContentId = namedRef("none");
         if (!rawNode.shopOfferMode) rawNode.shopOfferMode = "generated";
         if (!Array.isArray(rawNode.shopOffers)) rawNode.shopOffers = [];
       }
@@ -188,7 +189,9 @@ export function normalizeDraft(draft: ContentSetDocument): ContentSetDocument {
     if (!Number.isInteger(settings.startingLives)) settings.startingLives = 3;
     if (!Number.isInteger(settings.startingSardines)) settings.startingSardines = 10;
     if (!Number.isInteger(settings.startingNodeCount)) settings.startingNodeCount = 12;
-    if (!asNamedRef(settings.playerFactionId)) settings.playerFactionId = namedRef("Peasants");
+    const playerFaction = asNamedRef(settings.playerFactionId) as { id?: unknown } | undefined;
+    if (playerFaction && typeof playerFaction.id === "string" && playerFaction.id && playerFaction.id !== "none") settings.playerFactionId = playerFaction;
+    else delete settings.playerFactionId;
     if (typeof settings.factionSelectionEnabled !== "boolean") settings.factionSelectionEnabled = true;
     if (typeof settings.battleShopEnabled !== "boolean") settings.battleShopEnabled = true;
     if (!Array.isArray(settings.shopPoolKinds)) settings.shopPoolKinds = [];

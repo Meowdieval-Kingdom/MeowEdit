@@ -424,6 +424,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .field input, .field select { height: 36px; }
+.field input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: #647552; flex: 0 0 auto; }
 .field textarea { min-height: 70px; resize: vertical; line-height: 1.5; }
 .field input::placeholder, .field textarea::placeholder { color: #afb7ad; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: #94af94; box-shadow: 0 0 0 3px rgba(112, 151, 112, 0.09); outline: 0; }

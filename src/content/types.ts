@@ -46,7 +46,7 @@ export interface BattleTarget {
   label: LocalizedText;
   nodeKind: string;
   floorOffset: number;
-  armyId: NamedRef;
+  armyId?: NamedRef;
 }
 
 export interface KillCount {
@@ -159,7 +159,7 @@ export interface MissionSettings {
   startingLives: number;
   startingSardines: number;
   startingNodeCount: number;
-  playerFactionId: NamedRef;
+  playerFactionId?: NamedRef;
   factionSelectionEnabled: boolean;
   battleShopEnabled: boolean;
   shopPoolKinds: string[];
@@ -196,12 +196,12 @@ export interface MissionNode {
   kind: string;
   x: number;
   y: number;
-  armyId: NamedRef;
-  questId: NamedRef;
-  enemyFactionId: NamedRef;
+  armyId?: NamedRef;
+  questId?: NamedRef;
+  enemyFactionId?: NamedRef;
   rewardKind: string;
   rewardAmount: number;
-  rewardContentId: NamedRef;
+  rewardContentId?: NamedRef;
   shopOfferMode: string;
   shopOffers: ShopOffer[];
   shopPoolId?: NamedRef;

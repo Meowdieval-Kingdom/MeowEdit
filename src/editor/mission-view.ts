@@ -610,7 +610,9 @@ export function renderMissionEditor(
     '<details class="mission-optional-description"><summary>Add a short description (optional)</summary>' +
     textAreaField("Mission description", "description", mission.description, "Shown in the game mission picker.", 2) + '</details>' +
     '</section>';
-  const missionIssues = errorCount ? '<span class="mission-validation-badge has-errors">' + errorCount + ' to fix</span>' : '<span class="mission-validation-badge">Draft checks pass</span>';
+  const missionIssues = errorCount
+    ? actionButton("mission-show-issues", errorCount + " to fix", "mission-validation-badge has-errors")
+    : '<span class="mission-validation-badge">Draft checks pass</span>';
   const heading = mode === "guided"
     ? renderGuidedEditorHeader("Mission", mission.name || "Untitled mission", returnState, helpVisible)
     : '<div class="workspace-heading"><div><h1>' + escapeHtml(mission.name || "Untitled mission") + '</h1><p class="help-copy">Edit the complete mission here, or switch to Guided flow for focused floor-by-floor authoring.</p></div><div class="mission-heading-actions">' + missionIssues + actionButton("open-guided-editor", "✦ Guided flow", "button button-mode-guided") + '</div></div>';
@@ -630,6 +632,7 @@ export function renderMissionEditor(
   const eventEditors = mission.events.map((event, index) =>
     '<div class="mission-event-editor-store" data-event-editor-id="' + escapeHtml(event.id) + '" hidden>' +
     renderMissionEventEditor(event, index, mission, workspace, catalog, "full", false) + '</div>').join("");
+  const missionValidation = '<section class="mission-validation" id="mission-validation">' + renderIssues(allIssues) + '</section>';
   const missionEventsSection = '<details class="mission-events-section" id="mission-events"><summary>Mission events · ' + mission.events.length + '</summary>' +
     '<div class="mission-events-overview">' + renderMissionEventsList(mission, workspace, catalog, "full", selectedMissionEventId) + '</div>' +
     eventEditors + '</details>';
@@ -639,9 +642,10 @@ export function renderMissionEditor(
       { id: "mission-map", label: "Map" },
       { id: "mission-events", label: "Events" },
       { id: "mission-shops", label: "Shops" },
-      { id: "mission-starting-run", label: "Mission settings" }, { id: "mission-progression", label: "Progression" }
+      { id: "mission-starting-run", label: "Mission settings" }, { id: "mission-progression", label: "Progression" },
+      { id: "mission-validation", label: "Checks" }
     ];
-    return '<main class="workspace-main mission-editor">' + heading + renderAdvancedSectionNav(sections) + profile + boards + missionEventsSection + missionShopAdvanced +
+    return '<main class="workspace-main mission-editor">' + heading + renderAdvancedSectionNav(sections) + profile + boards + missionEventsSection + missionShopAdvanced + missionValidation +
       '<div class="guided-end-actions">' + '</div>' +
       '</main>';
   }

@@ -191,6 +191,18 @@ describe("mission actions", () => {
     expect(onMissionAction(ctx, fakeButton(), "unknown-action")).toBe(false);
   });
 
+  it("scrolls to and flashes the mission validation section from the badge", () => {
+    const ctx = fakeEditorContext();
+    const target = document.createElement("section");
+    target.id = "mission-validation";
+    const scrollIntoView = vi.fn();
+    target.scrollIntoView = scrollIntoView;
+    ctx.root.append(target);
+    expect(onMissionAction(ctx, fakeButton(), "mission-show-issues")).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+    expect(target.classList.contains("issue-focus-flash")).toBe(true);
+  });
+
   it("composes a second-chance event with persistent blessing ids", () => {
     const ctx = fakeEditorContext();
     const mission = ctx.workspace.missions[0];

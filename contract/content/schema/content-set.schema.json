@@ -114,7 +114,7 @@
     "battleTarget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "label", "nodeKind", "floorOffset", "armyId"],
+      "required": ["id", "label", "nodeKind", "floorOffset"],
       "properties": {
         "id": { "type": "string" },
         "label": { "$ref": "#/$defs/localizedText" },
@@ -279,7 +279,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "startingLives", "startingSardines", "startingNodeCount", "playerFactionId",
+        "startingLives", "startingSardines", "startingNodeCount",
         "factionSelectionEnabled", "battleShopEnabled", "shopPoolKinds",
         "questNodeCountPerRandomFloor", "shopNodeCountPerRandomFloor", "nodeGrowthPerFloor",
         "continueWithGeneratedFloors", "blessingsEnabled", "restoreArmyAfterLoss"
@@ -316,7 +316,7 @@
     "missionNode": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "label", "kind", "x", "y", "armyId", "questId", "enemyFactionId", "rewardKind", "rewardAmount", "rewardContentId", "shopOfferMode", "shopOffers"],
+      "required": ["id", "label", "kind", "x", "y", "rewardKind", "rewardAmount", "shopOfferMode", "shopOffers"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "label": { "$ref": "#/$defs/localizedText" },

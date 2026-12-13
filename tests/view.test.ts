@@ -895,6 +895,9 @@ describe("editor rendering", () => {
     const actions = html.match(/<div class="mission-heading-actions">([\s\S]*?)<\/div>/)?.[1] ?? "";
     expect(actions).toContain('class="mission-validation-badge has-errors"');
     expect(actions).toMatch(/\d+ to fix/);
+    expect(actions).toContain('data-action="mission-show-issues"');
+    expect(html).toContain('id="mission-validation"');
+    expect(html).toContain('class="issue-list"');
     expect(actions).toContain('data-action="open-guided-editor"');
   });
 

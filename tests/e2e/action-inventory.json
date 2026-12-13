@@ -45,6 +45,7 @@
   "mission-select-event",
   "mission-select-floor",
   "mission-set-floor-mode",
+  "mission-show-issues",
   "mission-toggle-add-menu",
   "mission-toggle-floor-shop-mode",
   "mission-toggle-route-direction",

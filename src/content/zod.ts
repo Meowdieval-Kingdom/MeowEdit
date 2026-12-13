@@ -111,7 +111,7 @@ const meowEditQuestExtensionSchema = z.object({
     label: localizedTextSchema,
     nodeKind: z.string(),
     floorOffset: z.number().int(),
-    armyId: namedRefSchema
+    armyId: namedRefSchema.optional()
   }).strict()),
   killCount: z.object({ targetKind: z.string(), targetId: namedRefSchema, count: z.number().int().positive() }).strict().nullable(),
   minimumNodeDistances: z.array(z.object({
@@ -186,7 +186,7 @@ const missionSettingsSchema = z.object({
   startingLives: z.number().int().positive(),
   startingSardines: z.number().int().nonnegative(),
   startingNodeCount: z.number().int().nonnegative(),
-  playerFactionId: namedRefSchema,
+  playerFactionId: namedRefSchema.optional(),
   factionSelectionEnabled: z.boolean(),
   battleShopEnabled: z.boolean(),
   shopPoolKinds: z.array(z.enum(shopPoolKinds)),
@@ -228,12 +228,12 @@ export const missionDocumentSchema = z.object({
       kind: z.enum(nodeKinds),
       x: z.number().int(),
       y: z.number().int(),
-      armyId: namedRefSchema,
-      questId: namedRefSchema,
-      enemyFactionId: namedRefSchema,
+      armyId: namedRefSchema.optional(),
+      questId: namedRefSchema.optional(),
+      enemyFactionId: namedRefSchema.optional(),
       rewardKind: z.enum(rewardKinds),
       rewardAmount: z.number().int(),
-      rewardContentId: namedRefSchema,
+      rewardContentId: namedRefSchema.optional(),
       shopOfferMode: z.string(),
       shopOffers: z.array(z.object({
         kind: z.enum(shopPoolKinds), contentId: namedRefSchema, price: z.number().int().nonnegative()

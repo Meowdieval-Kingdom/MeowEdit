@@ -4,7 +4,16 @@ import { createMissionFloor, createNodeMissionEvent, missingSecondChanceActions,
 import type { AdventureNodeKind, MissionFloorMode, MissionRecord } from "./model";
 
 export function onMissionAction(ctx: EditorContext, button: HTMLButtonElement, action: string | undefined): boolean {
-  switch (action) {case "mission-add-floor": ctx.addMissionFloor(); return true;
+  switch (action) {
+    case "mission-show-issues": {
+      const target = ctx.root.querySelector<HTMLElement>("#mission-validation");
+      if (!target) return true;
+      target.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      target.classList.add("issue-focus-flash");
+      window.setTimeout(() => target.classList.remove("issue-focus-flash"), 2000);
+      return true;
+    }
+    case "mission-add-floor": ctx.addMissionFloor(); return true;
     case "mission-add-event": ctx.addMissionEvent(); return true;
     case "mission-open-event": ctx.openMissionEventDialog(button.dataset.eventId ?? ""); return true;
     case "mission-add-node-event": {

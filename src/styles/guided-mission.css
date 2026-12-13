@@ -318,6 +318,9 @@
 .mission-export-note span { color: #77776c; font-size: 9px; line-height: 1.5; }
 .mission-validation-badge { display: inline-flex; align-items: center; padding: 7px 9px; color: #566747; font-size: 9px; background: #eef2e9; border-radius: 20px; }
 .mission-validation-badge.has-errors { color: #855144; background: #f6ece8; }
+button.mission-validation-badge { font: inherit; border: 0; cursor: pointer; }
+button.mission-validation-badge:hover { filter: brightness(0.98); }
+.mission-validation { margin-top: 18px; }
 .mission-heading-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 2px; }
 .mission-heading-actions .mission-validation-badge { width: auto; height: auto; flex: 0 0 auto; padding: 7px 10px; white-space: nowrap; }
 .mission-heading-actions .mission-validation-badge.has-errors { color: #855144; background: #f6ece8; }
