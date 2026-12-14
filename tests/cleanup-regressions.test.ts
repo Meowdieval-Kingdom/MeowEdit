@@ -175,6 +175,24 @@ describe("cleanup regressions", () => {
     expect(result.valid).toBe(true);
   });
 
+  it("drops empty and 'none' quest references at the convert boundary", () => {
+    const draft = JSON.parse(JSON.stringify(fixture)) as ContentSetDocument;
+    draft.missions[0].questIds = [
+      { id: "none", label: { default: "none", locales: {} } },
+      { id: "find-key", label: { default: "Find the Key", locales: {} } }
+    ];
+    draft.missions[0].floors[0].questPoolIds = [{ id: "none", label: { default: "none", locales: {} } }];
+    const workspace = draftToWorkspace(draft, caps);
+    expect(workspace.missions[0].questIds).toEqual(["find-key"]);
+    expect(workspace.missions[0].floors[0].questPoolIds).toEqual([]);
+
+    workspace.missions[0].questIds = ["", "none", "find-key"];
+    workspace.missions[0].floors[0].questPoolIds = ["none", ""];
+    workspaceToDraft(draft, workspace, caps);
+    expect(draft.missions[0].questIds.map(item => item.id)).toEqual(["find-key"]);
+    expect(draft.missions[0].floors[0].questPoolIds).toEqual([]);
+  });
+
   it("preserves omitted node references when normalizing a loaded draft", () => {
     const draft = JSON.parse(JSON.stringify(fixture)) as ContentSetDocument;
     for (const floor of draft.missions[0].floors) for (const node of floor.nodes) {

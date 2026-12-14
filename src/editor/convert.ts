@@ -282,10 +282,10 @@ export function draftToWorkspace(
     hidden: doc.hidden,
     ...(Object.keys(locales).length ? { locales } : {}),
     boardPreviewUnitId: ref(doc.boardPreviewUnitId),
-    questIds: doc.questIds.map(item => item.id),
+    questIds: doc.questIds.map(item => item.id).filter(id => id && id !== "none"),
     floors: doc.floors.map(floor => ({
       id: floor.id, number: floor.number, mode: floor.mode as MissionRecord["floors"][number]["mode"],
-      questPoolMode: floor.questPoolMode as "mission" | "custom", questPoolIds: floor.questPoolIds.map(item => item.id),
+      questPoolMode: floor.questPoolMode as "mission" | "custom", questPoolIds: floor.questPoolIds.map(item => item.id).filter(id => id && id !== "none"),
       shopPoolMode: floor.shopPoolMode as "mission" | "custom", shopPoolKinds: [...floor.shopPoolKinds] as MissionRecord["floors"][number]["shopPoolKinds"],
       shopLevel: floor.shopLevel, randomSettings: { ...floor.randomSettings },
       nodes: floor.nodes.map(node => ({
@@ -557,10 +557,10 @@ export function workspaceToDraft(
     return {
       schemaVersion: 2, id: record.id, name: localizedWith(record, "name", record.name), description: localizedWith(record, "description", record.description),
       boardPreviewUnitId: refTo(record.boardPreviewUnitId ?? "", "none"),
-      questIds: record.questIds.map(id => refTo(id, "none")),
+      questIds: record.questIds.filter(id => id && id !== "none").map(id => namedRef(id)),
       floors: record.floors.map((floor, floorIndex) => ({
         id: floor.id, number: floor.number, mode: floor.mode,
-        questPoolMode: floor.questPoolMode, questPoolIds: floor.questPoolIds.map(id => refTo(id, "none")),
+        questPoolMode: floor.questPoolMode, questPoolIds: floor.questPoolIds.filter(id => id && id !== "none").map(id => namedRef(id)),
         shopPoolMode: floor.shopPoolMode, shopPoolKinds: [...floor.shopPoolKinds], shopLevel: floor.shopLevel,
         randomSettings: { ...floor.randomSettings },
         nodes: floor.nodes.map((node, nodeIndex) => ({
