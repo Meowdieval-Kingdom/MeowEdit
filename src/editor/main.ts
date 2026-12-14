@@ -20,6 +20,7 @@ import {
 } from "./model";
 import { createSeedWorkspace } from "./seed";
 import { validateWorkspace } from "./validation";
+import { guidedStepNameForTarget, parseGotoIndices } from "./validation-navigation";
 import { mountDialogueGraph } from "./dialogue-graph";
 import { addArmyUnit as addArmyUnitToArmy, addArmyUnitSpell, armyPlacementAtCell, canApplyArmyMoves, moveArmyUnit, replaceArmyUnit } from "./army-domain";
 import type { EditorContext } from "./editor-context";
@@ -1510,6 +1511,89 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       const section = (button.dataset.section ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
       focusedAdvancedSection = section;
       root!.querySelector<HTMLElement>("#" + section)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      return true;
+    }
+    case "validation-goto": {
+      const target = button.dataset.gotoTarget ?? "";
+      const gotoSection = button.dataset.gotoSection ?? "";
+      const gotoKey = button.dataset.gotoKey ?? "";
+      const indices = parseGotoIndices(target);
+      if (gotoSection && gotoKey && (workspace.selectedType !== gotoSection || workspace.selectedKey !== gotoKey)) {
+        saveWorkspace();
+        workspace.selectedType = gotoSection as typeof workspace.selectedType;
+        workspace.selectedKey = gotoKey;
+        selectedMissionEventId = null;
+        selectedMissionRouteId = null;
+      }
+      const mission = currentMission();
+      if (workspace.selectedType === "mission" && mission) {
+        if (indices.floorIndex !== undefined) {
+          const floor = mission.floors[indices.floorIndex];
+          if (floor) {
+            selectedMissionFloorId = floor.id;
+            if (indices.nodeIndex !== undefined) selectedMissionNodeId = floor.nodes[indices.nodeIndex]?.id ?? selectedMissionNodeId;
+          }
+        }
+        if (indices.eventIndex !== undefined) selectedMissionEventId = mission.events[indices.eventIndex]?.id ?? null;
+      }
+      if (workspace.selectedType === "dialogue" && indices.dialogueNodeIndex !== undefined) {
+        const node = currentDialogue()?.sequence.nodes[indices.dialogueNodeIndex];
+        if (node) workspace.activeNodeId = node.id;
+      }
+      if (editorMode === "guided") {
+        const steps = mission
+          ? missionGuidedSteps(mission)
+          : currentQuest()
+            ? ["Basics", "Objective", "Quest giver", "Offer", "In progress", "Reward", "Review"]
+            : currentArmy()
+              ? ["Name", "Choose units", "Arrange grid", "Army spells", "Blessings", "Curses", "Review"]
+              : ["Speaker", "Lines", "Choices", "Preview"];
+        const stepName = guidedStepNameForTarget(workspace.selectedType, target);
+        let stepIndex = stepName ? steps.indexOf(stepName) : -1;
+        if (stepIndex < 0 && stepName === "Floors") stepIndex = steps.indexOf("Randomizer settings");
+        if (stepIndex >= 0) activeEditorStep = stepIndex;
+      }
+      render();
+      const findField = (): HTMLElement | null => {
+        const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        const candidates: string[] = [];
+        let current = target;
+        while (current) {
+          candidates.push(current);
+          const cut = current.lastIndexOf(".");
+          if (cut < 0) break;
+          current = current.slice(0, cut);
+        }
+        for (const candidate of candidates) {
+          const element = root!.querySelector<HTMLElement>('[data-bind="' + escape(candidate) + '"]');
+          if (element) return element;
+        }
+        return target ? root!.querySelector<HTMLElement>('[data-bind^="' + escape(target) + '."]') : null;
+      };
+      let field = findField();
+      if (!field && editorMode === "guided") {
+        editorMode = "full";
+        render();
+        field = findField();
+      }
+      const flash = (element: HTMLElement) => {
+        element.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        element.classList.add("issue-focus-flash");
+        window.setTimeout(() => element.classList.remove("issue-focus-flash"), 2000);
+      };
+      if (field) {
+        let ancestor: HTMLElement | null = field.parentElement;
+        while (ancestor) {
+          if (ancestor.tagName === "DETAILS") (ancestor as HTMLDetailsElement).open = true;
+          ancestor = ancestor.parentElement;
+        }
+        flash(field);
+        field.focus?.({ preventScroll: true });
+      } else {
+        const heading = root!.querySelector<HTMLElement>(".workspace-heading");
+        if (heading) flash(heading);
+        showToast("Could not find the exact field for this issue in the editor.", "warning");
+      }
       return true;
     }
     case "open-content-picker": {

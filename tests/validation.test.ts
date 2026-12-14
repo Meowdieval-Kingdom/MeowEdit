@@ -132,6 +132,32 @@ describe("content validation", () => {
     expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
   });
 
+  it("carries data-bind targets on representative issues of every record type", () => {
+    const workspace = workspaceFixture();
+    const mission = workspace.missions[0];
+    mission.settings.startingLives = 0;
+    const battle = mission.floors[0].nodes.find(node => node.kind === "Battle")!;
+    battle.armyId = "missing-army";
+    const missionIssues = validateMission(mission, workspace, catalog);
+    expect(missionIssues.find(issue => issue.message.includes("Starting lives must"))?.target).toBe("settings.startingLives");
+    expect(missionIssues.find(issue => issue.message.includes("missing Army configuration"))?.target)
+      .toBe("floors.0.nodes." + mission.floors[0].nodes.indexOf(battle) + ".armyId");
+
+    const quest = workspace.quests[0];
+    quest.definition.title = "";
+    expect(validateQuest(quest, workspace, catalog).find(issue => issue.message.includes("Quest title is required."))?.target)
+      .toBe("definition.title");
+
+    const dialogue = workspace.dialogues[0];
+    dialogue.sequence.nodes[0].segments[0].speakerIds = ["not-a-speaker"];
+    expect(validateDialogue(dialogue).find(issue => issue.message.includes("refers to a speaker"))?.target)
+      .toBe("nodes.0.segments.0.speakerIds");
+
+    const army = workspace.armies[0];
+    army.name = "";
+    expect(validateArmy(army, catalog).find(issue => issue.message.includes("Army name is required."))?.target).toBe("name");
+  });
+
   it("requires a configured player faction when mission faction selection is disabled", () => {
     const workspace = workspaceFixture();
     const mission = workspace.missions[0];

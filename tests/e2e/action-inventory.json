@@ -68,5 +68,6 @@
   "select-node",
   "toggle-context",
   "toggle-help",
-  "toggle-step-list"
+  "toggle-step-list",
+  "validation-goto"
 ]

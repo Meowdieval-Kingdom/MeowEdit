@@ -308,8 +308,8 @@ body { color: var(--ink); background: var(--canvas); }
 .count-warning { color: #927642; background: transparent; }
 .issue-list { gap: 7px; margin-top: 9px; }
 .issue-list li { gap: 8px; color: #656a60; font-size: 12px; }
-.issue-list li > span { width: 6px; height: 6px; margin-top: 5px; background: #a58b55; }
-.issue-list .issue-error > span { background: #a95c4f; }
+.issue-list li > span:first-child { width: 6px; height: 6px; margin-top: 5px; background: #a58b55; }
+.issue-list .issue-error > span:first-child { background: #a95c4f; }
 .success-copy { color: #676d62; font-size: 12px; }
 .review-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .review-block { min-width: 0; }

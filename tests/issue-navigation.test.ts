@@ -263,6 +263,61 @@ describe("set-view issue navigation", () => {
     await vi.waitFor(() => expect(container.querySelector(".global-error-dot")).not.toBeNull());
     expect(container.querySelector(".validation-card")?.textContent).toContain("Starting lives");
   });
+
+  it("goes to the offending field from Advanced validation", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull());
+
+    const lives = container.querySelector<HTMLInputElement>('[data-bind="settings.startingLives"]')!;
+    lives.value = "0";
+    lives.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(container.querySelector(".validation-card")?.textContent).toContain("Starting lives"));
+
+    const gotoButton = [...container.querySelectorAll<HTMLButtonElement>('[data-action="validation-goto"]')]
+      .find(button => button.dataset.gotoTarget === "settings.startingLives")!;
+    expect(gotoButton).toBeTruthy();
+    gotoButton.click();
+
+    const relocated = container.querySelector<HTMLInputElement>('[data-bind="settings.startingLives"]')!;
+    expect(relocated.classList.contains("issue-focus-flash")).toBe(true);
+    expect(document.activeElement).toBe(relocated);
+  });
+
+  it("goes to the owning guided step from the Guided review", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull());
+    container.querySelector<HTMLElement>('[data-action="open-guided-editor"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector('[data-bind="name"]')).not.toBeNull());
+
+    const name = container.querySelector<HTMLInputElement>('[data-bind="name"]')!;
+    name.value = "";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+
+    container.querySelector<HTMLElement>('[data-action="toggle-step-list"]')!.click();
+    const reviewStep = [...container.querySelectorAll<HTMLButtonElement>('[data-action="editor-goto-step"]')]
+      .find(button => button.textContent?.includes("Review"))!;
+    expect(reviewStep).toBeTruthy();
+    reviewStep.click();
+    await vi.waitFor(() => expect(container.querySelector(".mission-review-validation")?.textContent).toContain("Mission name is required"));
+
+    const gotoButton = [...container.querySelectorAll<HTMLButtonElement>('[data-action="validation-goto"]')]
+      .find(button => button.dataset.gotoTarget === "name")!;
+    expect(gotoButton).toBeTruthy();
+    gotoButton.click();
+
+    await vi.waitFor(() => expect(container.querySelector("#mission-step-title")?.textContent).toBe("Name"));
+    const relocated = container.querySelector<HTMLInputElement>('[data-bind="name"]')!;
+    expect(relocated.classList.contains("issue-focus-flash")).toBe(true);
+    expect(document.activeElement).toBe(relocated);
+  });
 });
 
 describe("validation entry labels", () => {

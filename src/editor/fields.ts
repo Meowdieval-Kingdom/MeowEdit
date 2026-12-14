@@ -312,7 +312,15 @@ export function renderIssues(issues: ValidationIssue[]): string {
     (warnings ? '<span class="count count-warning">' + warnings + (warnings === 1 ? ' note' : ' notes') + '</span>' : "") +
     '</div></div>' +
     (issues.length
-      ? '<ul class="issue-list">' + issues.map(issue => '<li class="issue-' + issue.level + '"><span></span>' + escapeHtml(issue.message) + '</li>').join("") + '</ul>'
+      ? '<ul class="issue-list">' + issues.map(issue => {
+        const gotoButton = issue.target !== undefined || issue.section
+          ? '<button type="button" class="text-button issue-goto" data-action="validation-goto"' +
+            ' data-goto-target="' + escapeHtml(issue.target ?? "") + '"' +
+            (issue.section ? ' data-goto-section="' + escapeHtml(issue.section) + '" data-goto-key="' + escapeHtml(issue.key ?? "") + '"' : "") +
+            ' aria-label="Go to the field for: ' + escapeHtml(issue.message) + '">Go to</button>'
+          : "";
+        return '<li class="issue-' + issue.level + '"><span></span><span class="issue-message">' + escapeHtml(issue.message) + "</span>" + gotoButton + "</li>";
+      }).join("") + '</ul>'
       : "") +
     '</section>';
 }
