@@ -198,6 +198,18 @@ describe("cleanup regressions", () => {
     expect(reloaded.missions[0].boardPreviewUnitId).toBe("");
   });
 
+  it("round-trips painted route points through conversion and content validation", () => {
+    const draft = JSON.parse(JSON.stringify(fixture)) as ContentSetDocument;
+    draft.missions[0].floors[0].routes[0].points = [{ x: 1, y: 1 }];
+    const workspace = draftToWorkspace(draft, caps);
+    expect(workspace.missions[0].floors[0].routes[0].points).toEqual([{ x: 1, y: 1 }]);
+    workspaceToDraft(draft, workspace, caps);
+    expect(draft.missions[0].floors[0].routes[0].points).toEqual([{ x: 1, y: 1 }]);
+    expect(validateContentSet(draft, caps).issues.some(issue => issue.code === "route-not-adjacent")).toBe(false);
+    draft.missions[0].floors[0].routes[0].points = [{ x: 3, y: 1 }];
+    expect(validateContentSet(draft, caps).issues.some(issue => issue.code === "route-not-adjacent")).toBe(true);
+  });
+
   it("preserves omitted node references when normalizing a loaded draft", () => {
     const draft = JSON.parse(JSON.stringify(fixture)) as ContentSetDocument;
     for (const floor of draft.missions[0].floors) for (const node of floor.nodes) {

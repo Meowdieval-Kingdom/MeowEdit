@@ -245,7 +245,8 @@ export const missionDocumentSchema = z.object({
       shopLevel: z.number().int().min(1).max(4).optional()
     }).strict()),
     routes: z.array(z.object({
-      id: z.string().min(1), fromNodeId: z.string(), toNodeId: z.string(), oneWay: z.boolean()
+      id: z.string().min(1), fromNodeId: z.string(), toNodeId: z.string(), oneWay: z.boolean(),
+      points: z.array(z.object({ x: z.number().int().min(-30).max(30), y: z.number().int().min(-30).max(30) }).strict()).optional()
     }).strict())
   }).strict()).min(1),
   events: z.array(z.object({

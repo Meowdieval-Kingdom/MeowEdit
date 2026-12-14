@@ -4,6 +4,6 @@
   "algorithm": "sha256 of sorted hash paths excluding extensions/meowedit-v1.json, each entry as path + LF + UTF8(content) + LF",
   "minAppVersion": "0.2.2",
   "requiredCapabilities": [],
-  "contentHash": "f63afad8cd41c16c1cf9b10c1f2071f2ae0f0b8c1fed054ba0003d87e2a21c44",
-  "packageId": "test-set-f63afad8cd41c16c"
+  "contentHash": "d27d6bc4128b0b9f98169884cfb81f8df25cb1f19ba0c4d6bf7e32acd806719a",
+  "packageId": "test-set-d27d6bc4128b0b9f"
 }

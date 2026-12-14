@@ -1,4 +1,4 @@
-import { createKey, type AdventureNodeKind, type MissionEvent, type MissionEventAction, type MissionFloor, type MissionFloorMode, type MissionNode, type MissionRecord } from "./model";
+import { createKey, type AdventureNodeKind, type MissionEvent, type MissionEventAction, type MissionFloor, type MissionFloorMode, type MissionNode, type MissionRecord, type MissionRoutePoint } from "./model";
 
 type IdFactory = (prefix: string) => string;
 
@@ -58,38 +58,103 @@ export function addMissionNode(floor: MissionFloor, kind: AdventureNodeKind, x: 
   return { ok: true, node };
 }
 
+/** Paints a route through neighbouring empty cells between two positions (8-directional A*). */
+export function findRoutePath(
+  floor: MissionFloor,
+  from: { x: number; y: number },
+  to: { x: number; y: number }
+): MissionRoutePoint[] | null {
+  if (Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y)) === 1) return [];
+  const blocked = new Set(floor.nodes.map(node => node.x + ":" + node.y));
+  blocked.delete(from.x + ":" + from.y);
+  blocked.delete(to.x + ":" + to.y);
+  const key = (x: number, y: number) => x + ":" + y;
+  const heuristic = (x: number, y: number) => Math.max(Math.abs(x - to.x), Math.abs(y - to.y));
+  const cameFrom = new Map<string, { x: number; y: number }>();
+  const gScore = new Map<string, number>([[key(from.x, from.y), 0]]);
+  const open: Array<{ x: number; y: number; f: number }> = [{ x: from.x, y: from.y, f: heuristic(from.x, from.y) }];
+  const directions = [
+    { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 },
+    { x: 1, y: 1 }, { x: 1, y: -1 }, { x: -1, y: 1 }, { x: -1, y: -1 }
+  ];
+  while (open.length) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
+    const current = open.splice(best, 1)[0];
+    if (current.x === to.x && current.y === to.y) {
+      const cells: Array<{ x: number; y: number }> = [];
+      let cursor: { x: number; y: number } | undefined = current;
+      while (cursor && !(cursor.x === from.x && cursor.y === from.y)) {
+        cells.push(cursor);
+        cursor = cameFrom.get(key(cursor.x, cursor.y));
+      }
+      cells.reverse();
+      // Every intermediate cell stays: each is a draggable corner and a required chain step.
+      return cells.slice(0, -1);
+    }
+    const neighbors = directions
+      .map(dir => ({ x: current.x + dir.x, y: current.y + dir.y }))
+      .filter(cell => Math.abs(cell.x) <= 30 && Math.abs(cell.y) <= 30 && !blocked.has(key(cell.x, cell.y)))
+      .sort((a, b) => heuristic(a.x, a.y) - heuristic(b.x, b.y));
+    for (const next of neighbors) {
+      const tentative = (gScore.get(key(current.x, current.y)) ?? Infinity) + 1;
+      if (tentative < (gScore.get(key(next.x, next.y)) ?? Infinity)) {
+        gScore.set(key(next.x, next.y), tentative);
+        cameFrom.set(key(next.x, next.y), current);
+        open.push({ x: next.x, y: next.y, f: tentative + heuristic(next.x, next.y) });
+      }
+    }
+  }
+  return null;
+}
+
+export function moveRoutePoint(floor: MissionFloor, routeId: string, pointIndex: number, x: number, y: number): string | null {
+  const route = floor.routes.find(item => item.id === routeId);
+  if (!route || !route.points || pointIndex < 0 || pointIndex >= route.points.length) return "That route point was not found.";
+  if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > 30 || Math.abs(y) > 30) return "Route points stay within 30 map steps of the Start.";
+  if (floor.nodes.some(node => node.x === x && node.y === y)) return "A route corner cannot sit on a node; route around it instead.";
+  route.points[pointIndex] = { x, y };
+  return null;
+}
+
 export function moveMissionNode(floor: MissionFloor, nodeId: string, x: number, y: number): string | null {
   const node = floor.nodes.find(item => item.id === nodeId);
   if (!node) return "Mission node was not found.";
   if (Math.abs(x) > 30 || Math.abs(y) > 30) return "Place nodes within 30 map steps of the Start.";
   if (floor.nodes.some(item => item.id !== nodeId && item.x === x && item.y === y)) return "That map coordinate is occupied.";
   if (node.kind === "Start" && (x !== 0 || y !== 0)) return "Start stays at the game map origin (0, 0).";
-  // Routes can only join neighboring cells, so dragging a connected node must not
-  // create a gap that the connection UI would refuse.
-  const stretched = floor.routes.some(route => {
-    if (route.fromNodeId !== nodeId && route.toNodeId !== nodeId) return false;
-    const otherId = route.fromNodeId === nodeId ? route.toNodeId : route.fromNodeId;
-    const other = floor.nodes.find(item => item.id === otherId);
-    return !other || Math.max(Math.abs(x - other.x), Math.abs(y - other.y)) !== 1;
-  });
-  if (stretched) return "That move would stretch a route beyond neighboring grid cells; remove the route first.";
   node.x = x;
   node.y = y;
+  // Repaint connected routes around the moved node so the painted path stays valid;
+  // a route with no clear path keeps its old points and validation flags the break.
+  for (const route of floor.routes) {
+    if (route.fromNodeId !== nodeId && route.toNodeId !== nodeId) continue;
+    const from = floor.nodes.find(item => item.id === route.fromNodeId);
+    const to = floor.nodes.find(item => item.id === route.toNodeId);
+    if (!from || !to) continue;
+    const path = findRoutePath(floor, from, to);
+    if (path) route.points = path.length ? path : undefined;
+  }
   return null;
 }
 
-export type MissionRouteResult = "added" | "exists" | "same-node" | "not-neighbors";
+export type MissionRouteResult = "added" | "exists" | "same-node" | "no-path";
 
 export function connectMissionNodes(floor: MissionFloor, from: string, to: string, oneWay: boolean, idFactory: IdFactory = createKey): MissionRouteResult {
   if (from === to) return "same-node";
   const fromNode = floor.nodes.find(node => node.id === from);
   const toNode = floor.nodes.find(node => node.id === to);
-  if (!fromNode || !toNode || Math.max(Math.abs(fromNode.x - toNode.x), Math.abs(fromNode.y - toNode.y)) !== 1) return "not-neighbors";
+  if (!fromNode || !toNode) return "no-path";
   const exists = floor.routes.some(route => route.oneWay === oneWay && (oneWay
     ? route.fromNodeId === from && route.toNodeId === to
     : [route.fromNodeId, route.toNodeId].sort().join("|") === [from, to].sort().join("|")));
   if (exists) return "exists";
-  floor.routes.push({ id: idFactory("route"), fromNodeId: from, toNodeId: to, oneWay });
+  const points = findRoutePath(floor, fromNode, toNode);
+  if (!points) return "no-path";
+  floor.routes.push({
+    id: idFactory("route"), fromNodeId: from, toNodeId: to, oneWay,
+    ...(points.length ? { points } : {})
+  });
   return "added";
 }
 

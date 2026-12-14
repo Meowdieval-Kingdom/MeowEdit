@@ -113,6 +113,49 @@ test("dragging a mission node on the canvas moves it", async ({ page }, testInfo
   expect(beforeLabel).toContain("grid cell 1, 0");
 });
 
+test("moving a connected node far repaints its route with a draggable corner", async ({ page }, testInfo) => {
+  if (testInfo.project.name !== "desktop") return;
+  await page.goto("/tests/e2e/harness-editor.html?type=missions&mode=full");
+  const node = page.locator('[data-mission-node][data-node-id="battle-1"]');
+  await node.scrollIntoViewIfNeeded();
+  await expect(node).toBeVisible();
+  await node.evaluate(nodeElement => {
+    const canvas = document.querySelector<HTMLElement>("[data-mission-canvas]")!;
+    const rect = canvas.getBoundingClientRect();
+    const snap = Number(canvas.dataset.snap ?? 120);
+    const offsetX = Number(canvas.dataset.offsetX ?? 0);
+    const offsetY = Number(canvas.dataset.offsetY ?? 0);
+    const dataTransfer = new DataTransfer();
+    nodeElement.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+    const clientX = rect.left + offsetX + snap + 10;
+    const clientY = rect.top + offsetY - 2 * snap + 10;
+    canvas.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+    canvas.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+  });
+  await expect(node.locator(".mission-node-select")).toHaveAttribute("aria-label", /grid cell 1, 2/);
+
+  const handle = page.locator(".mission-route-point").first();
+  await expect(handle).toBeVisible();
+  const beforeStyle = await handle.getAttribute("style");
+  await handle.evaluate(handleElement => {
+    const canvas = document.querySelector<HTMLElement>("[data-mission-canvas]")!;
+    const rect = canvas.getBoundingClientRect();
+    const snap = Number(canvas.dataset.snap ?? 120);
+    const offsetX = Number(canvas.dataset.offsetX ?? 0);
+    const offsetY = Number(canvas.dataset.offsetY ?? 0);
+    const left = Number.parseInt(handleElement.style.left, 10);
+    const currentX = Math.round((left - offsetX) / snap);
+    const targetX = currentX === 0 ? 1 : 0;
+    const dataTransfer = new DataTransfer();
+    handleElement.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+    const clientX = rect.left + offsetX + targetX * snap + 10;
+    const clientY = rect.top + offsetY - snap + 10;
+    canvas.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+    canvas.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
+  });
+  await expect(handle).not.toHaveAttribute("style", beforeStyle ?? "");
+});
+
 test("clicking a context leaf does not fold its group", async ({ page }, testInfo) => {
   if (testInfo.project.name !== "desktop") return;
   await page.goto("/tests/e2e/harness-editor.html");

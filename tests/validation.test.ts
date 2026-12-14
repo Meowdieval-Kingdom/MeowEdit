@@ -176,6 +176,31 @@ describe("content validation", () => {
     expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
   });
 
+  it("validates painted multi-cell route paths instead of requiring adjacency", () => {
+    const workspace = workspaceFixture();
+    const mission = workspace.missions[0];
+    const floor = mission.floors[0];
+    const boss = floor.nodes.find(node => node.kind === "Boss")!;
+    boss.y = 4;
+    const route = floor.routes.find(item => item.toNodeId === boss.id && item.fromNodeId === "battle-a-1")!;
+    expect(route).toBeTruthy();
+    const otherBossRoute = floor.routes.find(item => item.toNodeId === boss.id && item.fromNodeId === "battle-b-1")!;
+    otherBossRoute.points = [{ x: 1, y: 2 }, { x: 1, y: 3 }];
+
+    route.points = [{ x: -1, y: 2 }, { x: -1, y: 3 }];
+    let messages = validateMission(mission, workspace, catalog).map(issue => issue.message);
+    expect(messages.some(message => message.includes("step through neighbouring"))).toBe(false);
+    expect(messages.some(message => message.includes("runs through another node"))).toBe(false);
+
+    route.points = [{ x: -1, y: 3 }];
+    messages = validateMission(mission, workspace, catalog).map(issue => issue.message);
+    expect(messages.some(message => message.includes("step through neighbouring"))).toBe(true);
+
+    route.points = [{ x: 1, y: 1 }];
+    messages = validateMission(mission, workspace, catalog).map(issue => issue.message);
+    expect(messages.some(message => message.includes("runs through another node"))).toBe(true);
+  });
+
   it("validates exact mission shop inventory against the game catalog and price rules", () => {
     const mission = missionFixture();
     const floor = mission.floors[0];

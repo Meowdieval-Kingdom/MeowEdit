@@ -525,13 +525,26 @@ export function validateContentSet(value: unknown, capabilities: GameCapabilitie
       for (const route of floor.routes) {
         const from = floor.nodes.find(node => node.id === route.fromNodeId);
         const to = floor.nodes.find(node => node.id === route.toNodeId);
-        if (from && to && (Math.abs(from.x - to.x) > 1 || Math.abs(from.y - to.y) > 1 || (from.x === to.x && from.y === to.y)))
-          issues.push({
-            path: floorPath + ".routes", code: "route-not-adjacent",
-            message: 'Route "' + route.id + '" connects distant nodes on floor ' + floor.number + '.',
-            hint: "Routes may only connect neighboring cells; diagonals are allowed.",
-            section: "missions", entryIndex: missionIndex
-          });
+        if (from && to) {
+          const chain = [from, ...(route.points ?? []), to];
+          const brokenAt = chain.findIndex((cell, cellIndex) =>
+            cellIndex > 0 && Math.max(Math.abs(cell.x - chain[cellIndex - 1].x), Math.abs(cell.y - chain[cellIndex - 1].y)) !== 1);
+          if (brokenAt >= 0)
+            issues.push({
+              path: floorPath + ".routes", code: "route-not-adjacent",
+              message: 'Route "' + route.id + '" path breaks between cells on floor ' + floor.number + '.',
+              hint: "Route points must step through neighbouring cells (diagonals allowed) from node to node; drag the route corners or reconnect the nodes.",
+              section: "missions", entryIndex: missionIndex
+            });
+          const blocked = (route.points ?? []).find(point => floor.nodes.some(node => node.x === point.x && node.y === point.y));
+          if (blocked)
+            issues.push({
+              path: floorPath + ".routes", code: "route-path-blocked",
+              message: 'Route "' + route.id + '" passes through another node at (' + blocked.x + ", " + blocked.y + ") on floor " + floor.number + ".",
+              hint: "Drag the route corner around the node so the path does not run through it.",
+              section: "missions", entryIndex: missionIndex
+            });
+        }
       }
       if (starts.length === 1 && floor.nodes.length > 1) {
         const reached = new Set<string>([starts[0].id]);

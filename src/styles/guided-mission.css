@@ -240,6 +240,8 @@
 .mission-route-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
 .mission-route-line:hover, .mission-route-line.is-selected { stroke: #566d4b; stroke-width: 5; }
 .mission-route-line.is-one-way { stroke: #8a7953; stroke-dasharray: 5 4; }
+.mission-route-point { position: absolute; z-index: 3; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fdfdf8; border: 2px solid #6f8a56; cursor: grab; }
+.mission-route-point:hover { background: #e6ece0; }
 .mission-route-distance { fill: #555f4b; stroke: #f4f4ef; stroke-width: 4px; paint-order: stroke; font: 700 8px/1 "Segoe UI", system-ui, sans-serif; text-anchor: middle; opacity: .55; pointer-events: none; }
 .mission-route-draft { stroke: #748661; stroke-width: 2.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .mission-route-remove-float { position: absolute; z-index: 4; display: grid; width: 23px; height: 23px; padding: 0; place-items: center; color: #765f58; font-size: 16px; line-height: 1; background: #fffefa; border: 1px solid #cec8be; border-radius: 50%; box-shadow: 0 2px 7px #22291b26; transform: translate(-50%, -50%); cursor: pointer; }

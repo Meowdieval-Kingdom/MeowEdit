@@ -301,7 +301,10 @@ export function draftToWorkspace(
         ...(node.shopPoolKinds ? { shopPoolKinds: [...node.shopPoolKinds] as MissionRecord["floors"][number]["nodes"][number]["shopPoolKinds"] } : {}),
         ...(node.shopLevel !== undefined ? { shopLevel: node.shopLevel } : {})
       })),
-      routes: floor.routes.map(route => ({ id: route.id, fromNodeId: route.fromNodeId, toNodeId: route.toNodeId, oneWay: route.oneWay }))
+      routes: floor.routes.map(route => ({
+        id: route.id, fromNodeId: route.fromNodeId, toNodeId: route.toNodeId, oneWay: route.oneWay,
+        ...(route.points?.length ? { points: route.points.map(point => ({ x: point.x, y: point.y })) } : {})
+      }))
     })),
     events: doc.events.map(event => ({
       id: event.id, trigger: event.trigger as MissionRecord["events"][number]["trigger"],
@@ -581,7 +584,10 @@ export function workspaceToDraft(
           ...(node.shopPoolKinds ? { shopPoolKinds: [...node.shopPoolKinds] } : {}),
           ...(node.shopLevel !== undefined ? { shopLevel: node.shopLevel } : {})
         })),
-        routes: floor.routes.map(route => ({ ...route }))
+        routes: floor.routes.map(route => ({
+          id: route.id, fromNodeId: route.fromNodeId, toNodeId: route.toNodeId, oneWay: route.oneWay,
+          ...(route.points?.length ? { points: route.points.map(point => ({ x: point.x, y: point.y })) } : {})
+        }))
       })),
       ...(record.hidden !== undefined ? { hidden: record.hidden } : {}),
       events,

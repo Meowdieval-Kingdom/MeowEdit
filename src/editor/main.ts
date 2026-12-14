@@ -37,7 +37,7 @@ import {
   questDialogueContext, openRelatedRecord, returnToRelatedParent
 } from "./related-return";
 import { armyGridSize, canPlaceArmyLevel, firstAvailableArmyCell, resolveArmyLevel, type ArmyCatalogKind } from "./army-catalog";
-import { addMissionNode, connectMissionNodes, createMissionEvent, moveMissionNode } from "./mission-domain";
+import { addMissionNode, connectMissionNodes, createMissionEvent, moveMissionNode, moveRoutePoint } from "./mission-domain";
 import { defaultEditorSession, loadEditorSession, saveEditorSession } from "./editor-session";
 import { includeArmyUnitsInRoster } from "./roster";
 import { getBridgeActions, getBridgeUserId } from "../bridge-context";
@@ -690,6 +690,15 @@ function moveMissionNodeTo(nodeId: string, x: number, y: number): void {
   saveWorkspace(); render();
 }
 
+function moveMissionRoutePoint(routeId: string, pointIndex: number, x: number, y: number): void {
+  const floor = currentMissionFloor();
+  if (!floor) return;
+  const error = moveRoutePoint(floor, routeId, pointIndex, x, y);
+  if (error) { showToast(error, "warning"); return; }
+  selectedMissionRouteId = routeId;
+  saveWorkspace(); render();
+}
+
 function selectMissionNode(nodeId: string): void {
   const floor = currentMissionFloor();
   const node = floor?.nodes.find(item => item.id === nodeId);
@@ -705,11 +714,8 @@ function connectMissionPlugs(fromNodeId: string, toNodeId: string): void {
   const floor = currentMissionFloor();
   if (!floor || fromNodeId === toNodeId) return;
   const result = connectMissionNodes(floor, fromNodeId, toNodeId, false);
-  if (result === "not-neighbors") {
-    const from = floor.nodes.find(node => node.id === fromNodeId);
-    const to = floor.nodes.find(node => node.id === toNodeId);
-    const steps = from && to ? Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y)) : 0;
-    showToast("These nodes are " + steps + " grid steps apart. Routes join neighboring cells only (including diagonals); move them closer first.", "warning");
+  if (result === "no-path") {
+    showToast("No clear path exists between these nodes. Move a node or free a neighbouring cell, then connect again.", "warning");
     return;
   }
   if (result === "exists") {
@@ -1719,6 +1725,7 @@ function editorContext(): EditorContext {
     selectMissionNode: nodeId => selectMissionNode(nodeId),
     connectMissionPlugs: (fromNodeId, toNodeId) => connectMissionPlugs(fromNodeId, toNodeId),
     moveMissionNodeTo: (nodeId, x, y) => moveMissionNodeTo(nodeId, x, y),
+    moveRoutePoint: (routeId, pointIndex, x, y) => moveMissionRoutePoint(routeId, pointIndex, x, y),
     activeDialogueGraph: () => activeDialogueGraph
   };
 }

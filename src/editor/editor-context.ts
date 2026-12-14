@@ -89,5 +89,6 @@ export interface EditorContext {
   selectMissionNode(nodeId: string): void;
   connectMissionPlugs(fromNodeId: string, toNodeId: string): void;
   moveMissionNodeTo(nodeId: string, x: number, y: number): void;
+  moveRoutePoint(routeId: string, pointIndex: number, x: number, y: number): void;
   activeDialogueGraph(): { zoom_in(): void; zoom_out(): void; zoom_reset(): void } | null;
 }

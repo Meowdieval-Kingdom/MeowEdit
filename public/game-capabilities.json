@@ -4,7 +4,7 @@
   "schemaVersions": [
     2
   ],
-  "contractVersion": "1.2.0",
+  "contractVersion": "1.3.0",
   "triggers": [
     "mission-start",
     "floor-entered",

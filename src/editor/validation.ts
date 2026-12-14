@@ -573,7 +573,7 @@ function validateMissionFloor(
   }
 
   const seenRoutes = new Set<string>();
-  for (const [, route] of floor.routes.entries()) {
+  for (const [routeIndex, route] of floor.routes.entries()) {
     const routeTarget = floorPath + ".nodes." + Math.max(0, floor.nodes.findIndex(item => item.id === route.fromNodeId));
     if (route.fromNodeId === route.toNodeId) {
       issues.push({ level: "error", message: prefix + "a route cannot loop back to the same node.", target: routeTarget });
@@ -585,10 +585,25 @@ function validateMissionFloor(
     }
     const from = nodeMap.get(route.fromNodeId)!;
     const to = nodeMap.get(route.toNodeId)!;
-    const dx = Math.abs(to.x - from.x);
-    const dy = Math.abs(to.y - from.y);
-    if (Math.max(dx, dy) !== 1) {
-      issues.push({ level: "error", message: prefix + "routes must connect adjacent Adventure grid positions, including diagonal neighbours.", target: routeTarget });
+    const chain = [from, ...(route.points ?? []), to];
+    for (let cellIndex = 1; cellIndex < chain.length - 1; cellIndex++) {
+      const point = chain[cellIndex];
+      const pointTarget = floorPath + ".routes." + routeIndex + ".points." + (cellIndex - 1);
+      if (Math.abs(point.x) > 30 || Math.abs(point.y) > 30) {
+        issues.push({ level: "error", message: prefix + "a route point lies outside the 30-step map bounds.", target: pointTarget });
+      } else if (floor.nodes.some(node => node.x === point.x && node.y === point.y)) {
+        issues.push({ level: "error", message: prefix + "a route path runs through another node; drag its corner around the node.", target: pointTarget });
+      }
+    }
+    for (let cellIndex = 1; cellIndex < chain.length; cellIndex++) {
+      if (Math.max(Math.abs(chain[cellIndex].x - chain[cellIndex - 1].x), Math.abs(chain[cellIndex].y - chain[cellIndex - 1].y)) !== 1) {
+        issues.push({
+          level: "error",
+          message: prefix + "route path must step through neighbouring cells (diagonals allowed) from " + from.label + " to " + to.label + ".",
+          target: cellIndex > 1 ? floorPath + ".routes." + routeIndex + ".points." + (cellIndex - 2) : routeTarget
+        });
+        break;
+      }
     }
     const routeKey = route.oneWay
       ? route.fromNodeId + ">" + route.toNodeId

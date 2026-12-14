@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMissionNode, connectMissionNodes, createMissionEvent, createMissionFloor, createNodeMissionEvent, missingSecondChanceActions, moveMissionNode, removeMissionFloor, removeMissionNode, SECOND_CHANCE_BLESSING_IDS } from "../src/editor/mission-domain";
+import { addMissionNode, connectMissionNodes, createMissionEvent, createMissionFloor, createNodeMissionEvent, missingSecondChanceActions, moveMissionNode, moveRoutePoint, removeMissionFloor, removeMissionNode, SECOND_CHANCE_BLESSING_IDS } from "../src/editor/mission-domain";
 import { missionFixture } from "./fixtures";
 
 describe("mission board operations", () => {
@@ -67,7 +67,7 @@ describe("mission board operations", () => {
     expect(moveMissionNode(floor, "battle-a-1", 31, 0)).toContain("30 map steps");
     expect(moveMissionNode(floor, "battle-a-1", 1, 1)).toContain("occupied");
     expect(moveMissionNode(floor, "start", 1, 0)).toContain("Start stays");
-    expect(moveMissionNode(floor, "battle-a-1", -2, 0)).toContain("stretch a route");
+    expect(moveMissionNode(floor, "battle-a-1", -2, 0)).toBeNull();
     expect(moveMissionNode(floor, "battle-a-1", 0, 1)).toBeNull();
     expect(floor.nodes.find(node => node.id === "battle-a-1")?.y).toBe(1);
   });
@@ -75,12 +75,72 @@ describe("mission board operations", () => {
   it("connects neighboring nodes and avoids duplicate routes", () => {
     const floor = createMissionFloor(1, "authored", prefix => prefix + "-route");
     expect(connectMissionNodes(floor, "start", "start", false)).toBe("same-node");
-    expect(connectMissionNodes(floor, "start", "f1-boss", false)).toBe("not-neighbors");
+    expect(connectMissionNodes(floor, "start", "f1-boss", false)).toBe("added");
+    expect(floor.routes.at(-1)).toMatchObject({ fromNodeId: "start", toNodeId: "f1-boss", points: [{ x: 0, y: 1 }] });
     expect(connectMissionNodes(floor, "start", "battle-a-1", false)).toBe("exists");
     expect(connectMissionNodes(floor, "battle-a-1", "start", false)).toBe("exists");
     expect(connectMissionNodes(floor, "battle-a-1", "start", true, prefix => prefix + "-route")).toBe("added");
     expect(connectMissionNodes(floor, "battle-a-1", "start", true, prefix => prefix + "-route")).toBe("exists");
     expect(floor.routes.at(-1)).toMatchObject({ id: "route-route", oneWay: true });
+  });
+
+  it("paints a path around occupied cells when connecting distant nodes", () => {
+    const floor = createMissionFloor(1, "authored", prefix => prefix + "-path");
+    floor.nodes = [
+      { id: "a", label: "A", kind: "Battle", x: 0, y: 0, armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: [] },
+      { id: "blocker-1", label: "B1", kind: "Battle", x: 1, y: 0, armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: [] },
+      { id: "blocker-2", label: "B2", kind: "Battle", x: 2, y: 0, armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: [] },
+      { id: "b", label: "B", kind: "Boss", x: 3, y: 0, armyId: "", questId: "", enemyFactionId: "", rewardKind: "Sardines", rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated", shopOffers: [] }
+    ];
+    floor.routes = [];
+    expect(connectMissionNodes(floor, "a", "b", false)).toBe("added");
+    const route = floor.routes[0];
+    expect(route.points?.length).toBeGreaterThan(0);
+    const chain = [{ x: 0, y: 0 }, ...(route.points ?? []), { x: 3, y: 0 }];
+    for (let i = 1; i < chain.length; i++) {
+      expect(Math.max(Math.abs(chain[i].x - chain[i - 1].x), Math.abs(chain[i].y - chain[i - 1].y))).toBe(1);
+    }
+    expect(route.points).not.toContainEqual({ x: 1, y: 0 });
+    expect(route.points).not.toContainEqual({ x: 2, y: 0 });
+  });
+
+  it("reports no-path when the target is completely enclosed", () => {
+    const floor = createMissionFloor(1, "authored", prefix => prefix + "-enclosed");
+    const node = (id: string, x: number, y: number) => ({
+      id, label: id, kind: "Battle" as const, x, y, armyId: "", questId: "", enemyFactionId: "",
+      rewardKind: "Sardines" as const, rewardAmount: 10, rewardContentId: "", shopOfferMode: "generated" as const, shopOffers: []
+    });
+    floor.nodes = [
+      node("a", 0, 0), node("b", 2, 0),
+      node("w1", 1, -1), node("w2", 1, 0), node("w3", 1, 1),
+      node("w4", 2, -1), node("w5", 2, 1), node("w6", 3, -1), node("w7", 3, 0), node("w8", 3, 1)
+    ];
+    floor.routes = [];
+    expect(connectMissionNodes(floor, "a", "b", false)).toBe("no-path");
+    expect(floor.routes).toEqual([]);
+  });
+
+  it("repaints connected routes when an endpoint moves and lets corners be dragged", () => {
+    const floor = createMissionFloor(1, "authored", prefix => prefix + "-repaint");
+    expect(moveMissionNode(floor, "battle-a-1", -3, 3)).toBeNull();
+    const touching = floor.routes.filter(route => route.fromNodeId === "battle-a-1" || route.toNodeId === "battle-a-1");
+    expect(touching.length).toBe(2);
+    for (const route of touching) {
+      const from = floor.nodes.find(item => item.id === route.fromNodeId)!;
+      const to = floor.nodes.find(item => item.id === route.toNodeId)!;
+      const chain = [from, ...(route.points ?? []), to];
+      for (let i = 1; i < chain.length; i++) {
+        expect(Math.max(Math.abs(chain[i].x - chain[i - 1].x), Math.abs(chain[i].y - chain[i - 1].y))).toBe(1);
+      }
+    }
+    const painted = touching.find(route => route.points?.length);
+    expect(painted?.points?.length).toBeGreaterThan(0);
+    const routeId = painted!.id;
+    expect(moveRoutePoint(floor, routeId, 0, 31, 0)).toContain("30 map steps");
+    const occupied = floor.nodes.find(node => node.id !== "battle-a-1")!;
+    expect(moveRoutePoint(floor, routeId, 0, occupied.x, occupied.y)).toContain("cannot sit on a node");
+    expect(moveRoutePoint(floor, routeId, 0, 0, 1)).toBeNull();
+    expect(painted!.points?.[0]).toEqual({ x: 0, y: 1 });
   });
 
   it("removes nodes with their routes and renumbers floors without breaking boss links", () => {

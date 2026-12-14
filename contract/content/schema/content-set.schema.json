@@ -346,7 +346,17 @@
         "id": { "type": "string", "minLength": 1 },
         "fromNodeId": { "type": "string" },
         "toNodeId": { "type": "string" },
-        "oneWay": { "type": "boolean" }
+        "oneWay": { "type": "boolean" },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/gridPoint" } }
+      }
+    },
+    "gridPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer", "minimum": -30, "maximum": 30 },
+        "y": { "type": "integer", "minimum": -30, "maximum": 30 }
       }
     },
     "missionFloor": {

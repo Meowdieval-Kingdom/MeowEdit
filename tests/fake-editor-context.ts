@@ -27,7 +27,7 @@ export function fakeEditorContext(overrides: Partial<EditorContext> = {}): FakeC
     selectedArmyPickerLevelId: vi.fn(() => "Peasants/Fighter/1"),
     addArmyAbility: vi.fn(), addSelectedArmyUnitSpell: vi.fn(),
     handleMissionCell: vi.fn(), selectMissionNode: vi.fn(),
-    connectMissionPlugs: vi.fn(), moveMissionNodeTo: vi.fn()
+    connectMissionPlugs: vi.fn(), moveMissionNodeTo: vi.fn(), moveRoutePoint: vi.fn()
   };
   const state = {
     activeEditorStep: 0,
@@ -139,6 +139,7 @@ export function fakeEditorContext(overrides: Partial<EditorContext> = {}): FakeC
     selectMissionNode: spies.selectMissionNode,
     connectMissionPlugs: spies.connectMissionPlugs,
     moveMissionNodeTo: spies.moveMissionNodeTo,
+    moveRoutePoint: spies.moveRoutePoint,
     activeDialogueGraph: () => graph,
     spies,
     graph

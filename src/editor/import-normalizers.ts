@@ -259,7 +259,12 @@ export function normalizeMission(value: unknown, idFactory: IdFactory = createKe
       })) : [],
       routes: Array.isArray(floor.routes) ? floor.routes.map((route: Record<string, any>) => ({
         id: String(route.id ?? idFactory("route-import")), fromNodeId: String(route.fromNodeId ?? ""),
-        toNodeId: String(route.toNodeId ?? ""), oneWay: route.oneWay === true
+        toNodeId: String(route.toNodeId ?? ""), oneWay: route.oneWay === true,
+        ...(Array.isArray(route.points) && route.points.length ? {
+          points: route.points
+            .map((point: Record<string, any>) => ({ x: Number(point?.x), y: Number(point?.y) }))
+            .filter((point: { x: number; y: number }) => Number.isInteger(point.x) && Number.isInteger(point.y))
+        } : {})
       })) : []
     })) : [],
     settings: {

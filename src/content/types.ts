@@ -211,11 +211,18 @@ export interface MissionNode {
   shopLevel?: number;
 }
 
+export interface MissionRoutePoint {
+  x: number;
+  y: number;
+}
+
 export interface MissionRoute {
   id: string;
   fromNodeId: string;
   toNodeId: string;
   oneWay: boolean;
+  /** Painted intermediate cells (excluding endpoints) for routes spanning more than one step. */
+  points?: MissionRoutePoint[];
 }
 
 export interface MissionFloor {

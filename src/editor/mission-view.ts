@@ -415,27 +415,30 @@ export function renderMissionEditor(
       const from = floor.nodes.find(node => node.id === route.fromNodeId);
       const to = floor.nodes.find(node => node.id === route.toNodeId);
       if (!from || !to) return "";
-      const fromCenterX = offsetX + from.x * snap;
-      const fromCenterY = offsetY - from.y * snap;
-      const toCenterX = offsetX + to.x * snap;
-      const toCenterY = offsetY - to.y * snap;
-      const dx = toCenterX - fromCenterX;
-      const dy = toCenterY - fromCenterY;
-      const distance = Math.hypot(dx, dy) || 1;
-      // Attach each end on the circle edge, angled toward the other node.
+      const cells = [from, ...(route.points ?? []), to];
+      const centers = cells.map(cell => ({ x: offsetX + cell.x * snap, y: offsetY - cell.y * snap }));
       const edge = 40;
-      const x1 = fromCenterX + dx / distance * edge;
-      const y1 = fromCenterY + dy / distance * edge;
-      const x2 = toCenterX - dx / distance * edge;
-      const y2 = toCenterY - dy / distance * edge;
+      const trim = (a: { x: number; y: number }, b: { x: number; y: number }, towards: number) => {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        return { x: a.x + dx / distance * edge * towards, y: a.y + dy / distance * edge * towards };
+      };
+      const first = trim(centers[0], centers[1], 1);
+      const last = trim(centers[centers.length - 1], centers[centers.length - 2], 1);
+      const trimmed = [first, ...centers.slice(1, -1), last];
+      const d = trimmed.map((center, index) => (index ? " L " : "M ") + center.x + " " + center.y).join("");
       const fromName = from.label;
       const toName = to.label;
-      const mapSteps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+      const mapSteps = cells.length - 1;
       const distanceText = String(mapSteps);
-      const labelX = (x1 + x2) / 2;
-      const labelY = (y1 + y2) / 2 - 5;
-      return '<g class="mission-route-group" data-mission-route-id="' + escapeHtml(route.id) + '"><path class="mission-route-hit" d="M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2 + '"/><path class="mission-route-line' + (route.oneWay ? " is-one-way" : "") + (viewState.selectedRouteId === route.id ? " is-selected" : "") + '" data-mission-route-id="' + escapeHtml(route.id) + '" role="button" tabindex="0" aria-label="Connection: ' + escapeHtml(fromName + (route.oneWay ? " to " : " with ") + toName + "; map distance " + distanceText + (mapSteps === 1 ? " step" : " steps")) + '" d="M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2 + '"' + (route.oneWay ? ' marker-end="url(#mission-arrow)"' : "") + '/><text class="mission-route-distance" x="' + labelX + '" y="' + labelY + '" aria-hidden="true">' + distanceText + '</text></g>';
+      const middleSegment = Math.floor((centers.length - 1) / 2);
+      const labelX = (centers[middleSegment].x + centers[middleSegment + 1].x) / 2;
+      const labelY = (centers[middleSegment].y + centers[middleSegment + 1].y) / 2 - 5;
+      return '<g class="mission-route-group" data-mission-route-id="' + escapeHtml(route.id) + '"><path class="mission-route-hit" d="' + d + '"/><path class="mission-route-line' + (route.oneWay ? " is-one-way" : "") + (viewState.selectedRouteId === route.id ? " is-selected" : "") + '" data-mission-route-id="' + escapeHtml(route.id) + '" role="button" tabindex="0" aria-label="Connection: ' + escapeHtml(fromName + (route.oneWay ? " to " : " with ") + toName + "; map distance " + distanceText + (mapSteps === 1 ? " step" : " steps")) + '" d="' + d + '"' + (route.oneWay ? ' marker-end="url(#mission-arrow)"' : "") + '/><text class="mission-route-distance" x="' + labelX + '" y="' + labelY + '" aria-hidden="true">' + distanceText + '</text></g>';
     }).join("");
+    const routePointHandles = floor.routes.flatMap(route => (route.points ?? []).map((point, pointIndex) =>
+      '<div draggable="true" class="mission-route-point" data-route-point data-route-id="' + escapeHtml(route.id) + '" data-point-index="' + pointIndex + '" style="left:' + (offsetX + point.x * snap) + 'px;top:' + (offsetY - point.y * snap) + 'px" title="Route corner — drag to reroute" aria-label="Route corner ' + (pointIndex + 1) + ' for route ' + escapeHtml(route.id) + '"></div>')).join("");
     const selectedRoute = floor.routes.find(route => route.id === viewState.selectedRouteId);
     const selectedRouteFrom = selectedRoute && floor.nodes.find(node => node.id === selectedRoute.fromNodeId);
     const selectedRouteTo = selectedRoute && floor.nodes.find(node => node.id === selectedRoute.toNodeId);
@@ -458,19 +461,12 @@ export function renderMissionEditor(
       const nodeRoutes = floor.routes.filter(route => route.fromNodeId === node.id || route.toNodeId === node.id);
       const outgoing = nodeRoutes.find(route => route.fromNodeId === node.id);
       const incoming = nodeRoutes.find(route => route.toNodeId === node.id);
-      const directionTo = (otherId: string): { x: number; y: number } => {
-        const other = floor.nodes.find(candidate => candidate.id === otherId);
-        return other ? { x: other.x - node.x, y: other.y - node.y } : { x: 1, y: 0 };
-      };
-      let outDir = { x: 1, y: 0 };
-      let inDir = { x: -1, y: 0 };
-      if (outgoing) {
-        outDir = directionTo(outgoing.toNodeId);
-        inDir = incoming ? directionTo(incoming.fromNodeId) : { x: -outDir.x, y: -outDir.y };
-      } else if (incoming) {
-        inDir = directionTo(incoming.fromNodeId);
-        outDir = { x: -inDir.x, y: -inDir.y };
-      }
+      const cellOf = (nodeId: string) => floor.nodes.find(candidate => candidate.id === nodeId);
+      const outCell = outgoing ? (outgoing.points?.length ? outgoing.points[0] : cellOf(outgoing.toNodeId)) : undefined;
+      const inCell = incoming ? (incoming.points?.length ? incoming.points[incoming.points.length - 1] : cellOf(incoming.fromNodeId)) : undefined;
+      let outDir = outCell ? { x: outCell.x - node.x, y: outCell.y - node.y } : { x: 1, y: 0 };
+      let inDir = inCell ? { x: inCell.x - node.x, y: inCell.y - node.y } : { x: -outDir.x, y: -outDir.y };
+      if (!outgoing && incoming) outDir = { x: -inDir.x, y: -inDir.y };
       const outLen = Math.hypot(outDir.x, outDir.y) || 1;
       const inLen = Math.hypot(inDir.x, inDir.y) || 1;
       const sameDirection = Math.abs(outDir.x / outLen - inDir.x / inLen) < 0.01 && Math.abs(outDir.y / outLen - inDir.y / inLen) < 0.01;
@@ -566,7 +562,7 @@ export function renderMissionEditor(
       : "";
     board = '<div class="mission-board-workspace" id="mission-map">' + (floor.mode === "random" ? '<div class="mission-random-preview"><div class="mission-random-mark">✧</div><div><strong>Floor ' + floor.number + ' is generated in game</strong><p class="help-copy">Its node totals and generated Quest/Shop counts are set in Floors.</p></div></div>' :
       '<div class="mission-board-layout"><section class="mission-board-column"><div class="mission-board-instructions"><div><h2>Place nodes and connect routes</h2></div><span class="mission-node-count">' + floor.nodes.length + (floor.mode === "mixed" ? ' + ' + floor.randomSettings.nodeCount + ' generated' : '') + ' / 30</span></div>' + tools +
-      interactionStatus + '<div class="mission-canvas-scroll"><div class="mission-canvas' + (viewState.interactionMode === "add" ? " is-adding" : "") + '" data-mission-canvas data-offset-x="' + offsetX + '" data-offset-y="' + offsetY + '" data-snap="' + snap + '" style="width:' + canvasWidth + 'px;height:' + canvasHeight + 'px;--snap-bg-x:' + (offsetX % snap) + 'px;--snap-bg-y:' + (offsetY % snap) + 'px" role="group" aria-label="Adventure node graph canvas"><svg class="mission-route-layer" viewBox="0 0 ' + canvasWidth + ' ' + canvasHeight + '" role="group" aria-label="Node connections"><defs><marker id="mission-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' + routeLines + pendingLine + '</svg>' + nodes + selectedRouteRemove + '</div></div>' + (mode === "full" ? routeList : "") + '</section>' + (mode === "full" ? nodeProperties : "") + '</div>') + '</div>';
+      interactionStatus + '<div class="mission-canvas-scroll"><div class="mission-canvas' + (viewState.interactionMode === "add" ? " is-adding" : "") + '" data-mission-canvas data-offset-x="' + offsetX + '" data-offset-y="' + offsetY + '" data-snap="' + snap + '" style="width:' + canvasWidth + 'px;height:' + canvasHeight + 'px;--snap-bg-x:' + (offsetX % snap) + 'px;--snap-bg-y:' + (offsetY % snap) + 'px" role="group" aria-label="Adventure node graph canvas"><svg class="mission-route-layer" viewBox="0 0 ' + canvasWidth + ' ' + canvasHeight + '" role="group" aria-label="Node connections"><defs><marker id="mission-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>' + routeLines + pendingLine + '</svg>' + routePointHandles + nodes + selectedRouteRemove + '</div></div>' + (mode === "full" ? routeList : "") + '</section>' + (mode === "full" ? nodeProperties : "") + '</div>') + '</div>';
   }
 
   const floorModes = '<div class="mission-mode-switch" role="group" aria-label="Floor board mode">' +

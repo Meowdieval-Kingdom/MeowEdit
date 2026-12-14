@@ -228,6 +228,12 @@ export function installPointerInteractions(getCtx: () => EditorContext, rootEl: 
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("[data-mission-port]")) { event.preventDefault(); return; }
+    const routePoint = target.closest<HTMLElement>("[data-route-point]");
+    if (routePoint && event.dataTransfer) {
+      event.dataTransfer.setData("text/plain", "route-point:" + (routePoint.dataset.routeId ?? "") + ":" + (routePoint.dataset.pointIndex ?? ""));
+      event.dataTransfer.effectAllowed = "move";
+      return;
+    }
     const node = target.closest<HTMLElement>("[data-mission-node]");
     if (!node || !event.dataTransfer) return;
     event.dataTransfer.setData("text/plain", node.dataset.nodeId ?? "");
@@ -253,6 +259,11 @@ export function installPointerInteractions(getCtx: () => EditorContext, rootEl: 
     const snap = Number(canvas.dataset.snap ?? 120);
     const x = Math.round((event.clientX - rect.left - Number(canvas.dataset.offsetX ?? 0)) / snap);
     const y = Math.round((Number(canvas.dataset.offsetY ?? 0) - (event.clientY - rect.top)) / snap);
+    if (nodeId.startsWith("route-point:")) {
+      const [, routeId, pointIndex] = nodeId.split(":");
+      ctx.moveRoutePoint(routeId ?? "", Number(pointIndex), x, y);
+      return;
+    }
     ctx.moveMissionNodeTo(nodeId, x, y);
   });
 }
