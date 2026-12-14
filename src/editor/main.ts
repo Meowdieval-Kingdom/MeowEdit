@@ -485,7 +485,6 @@ function render(): void {
     abilityCategory: armyAbilityCategory,
     abilitySelections: armyAbilitySelections,
     selectedMissionEventId,
-    publishAllowed: (mountOptions?.canPublishEditor?.() ?? true) && !isScratch(),
     questLibrary: questLibrary(),
     editorTabs: mountOptions?.tabs ?? [],
     activeTabKey: mountOptions?.activeTabKey ?? "",

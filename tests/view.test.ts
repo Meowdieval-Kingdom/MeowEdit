@@ -210,7 +210,7 @@ describe("editor rendering", () => {
     workspace.quests[0].extension.dialogueLinks = {
       offer: "test-dialogue", active: "", failure: "", completion: ""
     };
-    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: "dialogue-key" });
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, questLibrary: [], editorTabs: [], activeTabKey: "dialogue-key" });
     const start = html.indexOf('class="context-sidebar"');
     const context = html.slice(start, html.indexOf("</aside>", start));
     expect(context).toContain("Other content");
@@ -229,7 +229,7 @@ describe("editor rendering", () => {
     };
     const html = renderApp(workspace, rosterFixture, catalog, [], {
       step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false,
-      publishAllowed: true, questLibrary: [],
+      questLibrary: [],
       editorTabs: [{ section: "quests", key: "quest-key", label: "Test Quest" }],
       activeTabKey: "quest-key"
     });
@@ -257,7 +257,7 @@ describe("editor rendering", () => {
     }];
     const html = renderApp(workspace, rosterFixture, catalog, [], {
       step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false,
-      publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: ""
+      questLibrary: [], editorTabs: [], activeTabKey: ""
     });
     const start = html.indexOf('class="context-sidebar"');
     const context = html.slice(start, html.indexOf("</aside>", start));
@@ -474,7 +474,7 @@ describe("editor rendering", () => {
       ],
       actions: [{ kind: "replace-player-army", armyId: "test-army" }]
     }];
-    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [], activeTabKey: "mission-key" });
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, questLibrary: [], editorTabs: [], activeTabKey: "mission-key" });
     expect(html).toContain("Conditions");
     expect(html).toContain('data-action="mission-add-event-condition"');
     expect(html).toContain('data-action="mission-remove-event-condition"');
@@ -495,7 +495,7 @@ describe("editor rendering", () => {
     const workspace = workspaceFixture();
     workspace.selectedType = "quest";
     workspace.selectedKey = workspace.quests[0].key;
-    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [], editorTabs: [
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full", selectedArmyPlacementId: null, armyCatalogKind: "units", helpVisible: false, questLibrary: [], editorTabs: [
         { section: "quests", key: "quest-key", label: "Test Quest" },
         { section: "missions", key: "mission-key", label: "Test Mission" }
       ], activeTabKey: "quest-key" });
@@ -797,7 +797,7 @@ describe("editor rendering", () => {
     }
     expect(settingsStep).toBeGreaterThanOrEqual(0);
 
-    const quests = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided", selectedArmyPlacementId: null, missionViewState: view, armyCatalogKind: "units", helpVisible: false, publishAllowed: true, questLibrary: [{ setId: "other-set", id: "existing-quest", title: "Existing quest" }] });
+    const quests = renderApp(workspace, rosterFixture, catalog, [], { step: 3, mode: "guided", selectedArmyPlacementId: null, missionViewState: view, armyCatalogKind: "units", helpVisible: false, questLibrary: [{ setId: "other-set", id: "existing-quest", title: "Existing quest" }] });
     expect(quests).toContain("Find a quest");
     expect(quests).toContain('data-action="import-set-quest"');
     expect(quests).toContain("Existing quest");

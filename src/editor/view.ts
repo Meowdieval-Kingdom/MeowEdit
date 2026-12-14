@@ -199,7 +199,6 @@ export interface RenderAppOptions {
   abilityCategory?: ArmyAbilityKind;
   abilitySelections?: ArmyAbilitySelections;
   selectedMissionEventId?: string | null;
-  publishAllowed?: boolean;
   questLibrary?: QuestLibraryEntry[];
   editorTabs?: Array<{ section: string; key: string; label: string }>;
   activeTabKey?: string;
@@ -226,7 +225,6 @@ export function renderApp(
     abilityCategory = "spells",
     abilitySelections = defaultArmyAbilitySelections,
     selectedMissionEventId = null,
-    publishAllowed = true,
     questLibrary = [],
     editorTabs = [],
     activeTabKey = "",
@@ -244,17 +242,16 @@ export function renderApp(
     (item ? helpToggleButton(helpVisible) : "") +
     (bridgeUserId ? actionButton("bridge-sign-out", "Sign out", "menu-item") : "") +
     "</div></details>";
-  const publishDisabled = !publishAllowed;
+  // Publishing is deliberately set-level only (set view release bar, with an impact warning).
+  // The record editor has exactly one cloud action: Save to cloud.
   const toolbar = '<div class="topbar-actions">' +
     actionButton("toggle-context", "☰ Context", "text-button") +
     actionButton("open-content-picker", "Browse", "text-button", ' aria-haspopup="dialog"') +
     (relatedReturnState ? actionButton("return-to-parent", "← " + escapeHtml(relatedReturnState.label), "text-button return-to-parent", ' aria-label="Return to ' + escapeHtml(relatedReturnState.parent) + '" title="Return to ' + escapeHtml(relatedReturnState.parent) + '"') : "") +
-    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor", ' title="Back — local edits stay on this device; Save draft uploads them"') : "") +
-    (bridgeUserId ? actionButton("save-package", scratchMode ? "Save locally" : "Save draft", "button button-outline",
+    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor", ' title="Back — local edits stay on this device; Save to cloud uploads them"') : "") +
+    (bridgeUserId ? actionButton("save-package", scratchMode ? "Save locally" : "Save to cloud", "button button-outline",
       canSave ? "" : " disabled title=\"No changes to save yet\"") : "") +
     (scratchMode && bridgeUserId ? actionButton("assign-to-set", "Assign to set…", "button button-primary") : "") +
-    (bridgeUserId && !scratchMode ? actionButton("publish-package", "Publish", "button button-primary",
-      publishDisabled ? " disabled title=\"" + (hasErrors ? "Fix validation issues first" : "Publishing is not available for this set or role") + "\"" : ' title="Saves your draft to the cloud, then publishes it to players"') : "") +
     moreMenu +
     '</div>';
   let content: string;

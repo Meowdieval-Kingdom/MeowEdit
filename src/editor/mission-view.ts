@@ -346,19 +346,20 @@ export function renderMissionEditor(
   const startingSettings = '<section class="mission-settings-panel" id="mission-starting-run"><div class="mission-section-heading"><div><h2>Mission settings</h2></div></div>' +
     '<div class="form-grid two">' +
     selectField("Board preview unit", "boardPreviewUnitId", mission.boardPreviewUnitId ?? "", [
-      ["", "Use selected faction hero"],
+      ["", "Use selected faction hero (default)"],
       ...catalog.units.flatMap(unit => unit.levels.map(level => [
         level.id,
         unit.name + " · Level " + level.level + " (" + unit.faction + ")"
       ] as [string, string]))
-    ], "Shown as the player's character on the Adventure board. This does not change the starting Army.") +
+    ], "Shown as the player's character on the Adventure board. Empty uses the hero of the player's faction — the picked faction, or their choice at run start. This does not change the starting Army.") +
     inputField("Starting lives", "settings.startingLives", mission.settings.startingLives, { type: "number", min: 1, max: 99 }) +
     inputField("Starting Sardines", "settings.startingSardines", mission.settings.startingSardines, { type: "number", min: 10, max: 50 }) +
     selectField(
-      mission.settings.factionSelectionEnabled ? "Default player faction" : "Player faction used by this mission",
+      "Player faction",
       "settings.playerFactionId",
       mission.settings.playerFactionId,
-      [["", mission.settings.factionSelectionEnabled ? "Use game default" : "Choose a player faction"], ...catalog.factions.map(item => [item.id, item.name] as [string, string])]
+      [["", mission.settings.factionSelectionEnabled ? "Player chooses at run start (default)" : "Choose a player faction"], ...catalog.factions.map(item => [item.id, item.name] as [string, string])],
+      "Empty means the player picks a faction when the run starts. A fixed faction is required when selection is disabled below."
     ) +
     '</div><label class="mission-check"><input type="checkbox" data-bind="settings.factionSelectionEnabled"' + (mission.settings.factionSelectionEnabled ? " checked" : "") + '><span>Allow faction selection</span></label>' +
     '<p class="help-copy">When disabled, the mission always uses its selected Player faction.</p>' +

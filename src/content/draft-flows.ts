@@ -774,7 +774,8 @@ export async function saveDraft(state: AppState): Promise<string> {
 export async function publishDraft(state: AppState): Promise<string> {
   if (!canPublishForSet(state.setId) || !state.validation.valid) return state.status;
   const confirmed = window.confirm(
-    "Publishing resets tester progress. Saves with a different content hash will be deleted at the Adventure gate. Continue?"
+    "Publish set \"" + state.setId + "\" to all players now?\n\n" +
+    "This replaces the live version immediately. Tester saves made with the previous content hash will be reset at the Adventure gate."
   );
   if (!confirmed) {
     state.status = "Publish cancelled.";

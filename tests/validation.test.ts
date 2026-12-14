@@ -126,6 +126,10 @@ describe("content validation", () => {
     mission.boardPreviewUnitId = "Missing/Unit/1";
     expect(validateMission(mission, workspace, catalog).map(issue => issue.message))
       .toContain("Choose a board preview unit from the game catalog, or use the selected faction hero.");
+
+    // The wire sentinel for "selected faction hero" is a valid default, never an error.
+    mission.boardPreviewUnitId = "none";
+    expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
   });
 
   it("requires a configured player faction when mission faction selection is disabled", () => {
@@ -136,6 +140,13 @@ describe("content validation", () => {
       .toContain("Choose a player faction when faction selection is disabled.");
 
     mission.settings.playerFactionId = "Peasants";
+    expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
+
+    // Unset ("none" sentinel / empty) means the player chooses at run start: valid only with selection enabled.
+    mission.settings.playerFactionId = "none";
+    expect(validateMission(mission, workspace, catalog).map(issue => issue.message))
+      .toContain("Choose a player faction when faction selection is disabled.");
+    mission.settings.factionSelectionEnabled = true;
     expect(validateMission(mission, workspace, catalog).filter(issue => issue.level === "error")).toEqual([]);
   });
 

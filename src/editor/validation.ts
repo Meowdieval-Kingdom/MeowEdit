@@ -293,7 +293,10 @@ export function validateMission(
   if (!nonEmpty(mission.name)) issues.push({ level: "error", message: "Mission name is required." });
   if (mission.floors.length === 0) issues.push({ level: "error", message: "Add at least one floor board." });
   if (!Number.isInteger(mission.settings.startingLives) || mission.settings.startingLives < 1) issues.push({ level: "error", message: "Starting lives must be a whole number of at least one." });
-  if (!mission.settings.factionSelectionEnabled && !mission.settings.playerFactionId) {
+  // "none" is the wire sentinel for unset optional refs (player choice / faction hero); never a catalog id.
+  const playerFactionId = mission.settings.playerFactionId === "none" ? "" : mission.settings.playerFactionId;
+  const boardPreviewUnitId = mission.boardPreviewUnitId === "none" ? "" : mission.boardPreviewUnitId;
+  if (!mission.settings.factionSelectionEnabled && !playerFactionId) {
     issues.push({ level: "error", message: "Choose a player faction when faction selection is disabled." });
   }
   // 0 is a legitimate "start broke" value at runtime (AdventureRunFactory clamps at 0).
@@ -305,11 +308,11 @@ export function validateMission(
   if (mission.settings.startingNodeCount - mission.settings.questNodeCountPerRandomFloor - mission.settings.shopNodeCountPerRandomFloor < 4) {
     issues.push({ level: "error", message: "Random floor settings must leave room for Start, Boss, and at least two Battles." });
   }
-  if (mission.settings.playerFactionId && !catalog.factions.some(item => item.id === mission.settings.playerFactionId)) {
+  if (playerFactionId && !catalog.factions.some(item => item.id === playerFactionId)) {
     issues.push({ level: "error", message: "Choose a player faction from the game catalog." });
   }
-  if (mission.boardPreviewUnitId && !catalog.units.some(unit =>
-    unit.levels.some(level => level.id === mission.boardPreviewUnitId))) {
+  if (boardPreviewUnitId && !catalog.units.some(unit =>
+    unit.levels.some(level => level.id === boardPreviewUnitId))) {
     issues.push({ level: "error", message: "Choose a board preview unit from the game catalog, or use the selected faction hero." });
   }
   if (!uniqueValues(mission.settings.shopPoolKinds) || mission.settings.shopPoolKinds.some(kind => !MISSION_SHOP_KINDS.includes(kind))) {

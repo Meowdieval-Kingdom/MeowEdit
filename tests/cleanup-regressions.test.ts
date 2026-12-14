@@ -191,6 +191,11 @@ describe("cleanup regressions", () => {
     workspaceToDraft(draft, workspace, caps);
     expect(draft.missions[0].questIds.map(item => item.id)).toEqual(["find-key"]);
     expect(draft.missions[0].floors[0].questPoolIds).toEqual([]);
+
+    // A "none" board preview loads as the selected-faction-hero default (empty), not a catalog error.
+    draft.missions[0].boardPreviewUnitId = { id: "none", label: { default: "none", locales: {} } };
+    const reloaded = draftToWorkspace(draft, caps);
+    expect(reloaded.missions[0].boardPreviewUnitId).toBe("");
   });
 
   it("preserves omitted node references when normalizing a loaded draft", () => {

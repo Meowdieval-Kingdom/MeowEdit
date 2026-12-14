@@ -242,7 +242,7 @@ describe("set-view issue navigation", () => {
     )[0]).toBe("events.0.actions.0.ids");
   });
 
-  it("revalidates on input so the publish control disables without a re-render", async () => {
+  it("revalidates on input without a re-render and keeps Publish out of the record editor", async () => {
     setBridgeFetch(async requestPath => respond(requestPath, clone()));
     await mountApp(container);
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
@@ -250,18 +250,18 @@ describe("set-view issue navigation", () => {
     container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
     await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull());
 
-    const publish = container.querySelector<HTMLButtonElement>('[data-action="publish-package"]');
-    expect(publish).not.toBeNull();
-    expect(publish!.disabled).toBe(false);
+    // The record editor's only cloud action is Save to cloud; Publish lives on the set page.
+    expect(container.querySelector('[data-action="publish-package"]')).toBeNull();
+    expect(container.querySelector('[data-action="save-package"]')!.textContent).toContain("Save to cloud");
 
     const lives = container.querySelector<HTMLInputElement>('[data-bind="settings.startingLives"]')!;
     expect(lives).not.toBeNull();
     lives.value = "0";
     lives.dispatchEvent(new Event("input", { bubbles: true }));
 
-    await vi.waitFor(() => expect(publish!.disabled).toBe(true));
-    // The live validation summary reflects the new error without a full re-render.
-    expect(container.querySelector(".global-error-dot")).not.toBeNull();
+    // Live revalidation updates the summary + error dot without a full re-render.
+    await vi.waitFor(() => expect(container.querySelector(".global-error-dot")).not.toBeNull());
+    expect(container.querySelector(".validation-card")?.textContent).toContain("Starting lives");
   });
 });
 

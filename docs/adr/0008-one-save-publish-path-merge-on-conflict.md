@@ -29,11 +29,14 @@ never by forcing a destructive refresh.
   sentence saying what happens next. The dashboard tabs are task-named
   (Continue editing / Ready to publish / Local drafts / Sets) and set
   rows carry the same state badges.
-- **One primary action: Publish.** Publish auto-saves the cloud draft
-  first (including unsynced workspace edits, flushed synchronously) and
-  then publishes. "Save draft" remains as the secondary checkpoint
-  action for teammates. Disabled Publish always shows its reason inline
-  (validation issues, or publisher/admin role required).
+- **One primary action: Publish, at set level only.** Publish auto-saves
+  the cloud draft first (including unsynced workspace edits, flushed
+  synchronously) and then publishes, behind an explicit impact warning.
+  The record editor deliberately has no Publish button — its only cloud
+  action is "Save to cloud" — so publishing stays a mindful, whole-set
+  decision made on the set page (or dashboard). Disabled Publish always
+  shows its reason inline (validation issues, or publisher/admin role
+  required).
 - **Conflicts merge, never discard.** On a version conflict the saver
   fetches the newer cloud draft and opens a per-record merge dialog.
   Records are classified three-way against the last synced baseline:

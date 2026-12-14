@@ -281,7 +281,7 @@ export function draftToWorkspace(
     key: doc.id, id: doc.id, idAuto: false, name: text(doc.name), description: text(doc.description),
     hidden: doc.hidden,
     ...(Object.keys(locales).length ? { locales } : {}),
-    boardPreviewUnitId: ref(doc.boardPreviewUnitId),
+    boardPreviewUnitId: refOrEmpty(doc.boardPreviewUnitId),
     questIds: doc.questIds.map(item => item.id).filter(id => id && id !== "none"),
     floors: doc.floors.map(floor => ({
       id: floor.id, number: floor.number, mode: floor.mode as MissionRecord["floors"][number]["mode"],
