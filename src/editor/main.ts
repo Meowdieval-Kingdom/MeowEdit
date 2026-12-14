@@ -1408,13 +1408,14 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       saveWorkspace(); render(); return true;
     }
     case "save-package":
+      flushPendingPersist();
       saveWorkspace();
       if (isScratch()) {
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status) status.textContent = "Saved locally";
         return true;
       }
-      syncDraft();
+      syncDraftNow();
       void Promise.resolve(mountOptions?.onSave()).then(message => {
         render();
         const status = document.querySelector<HTMLElement>("#save-status");
@@ -1425,8 +1426,9 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       });
       return true;
     case "publish-package":
+      flushPendingPersist();
       saveWorkspace();
-      syncDraft();
+      syncDraftNow();
       void Promise.resolve(mountOptions?.onPublish?.()).then(message => {
         const status = document.querySelector<HTMLElement>("#save-status");
         if (status && message) status.textContent = message;
@@ -1474,6 +1476,10 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       mountOptions?.onCloseTab?.(button.dataset.key ?? "");
       return true;
     case "exit-discard": {
+      const message = mountOptions?.onExitDiscard
+        ? "Discard all unsaved changes in this set and return to the last published version?"
+        : "Discard unsaved changes to this record?";
+      if (!window.confirm(message)) return true;
       if (mountOptions?.onExitDiscard) {
         mountOptions.onExitDiscard();
         return true;
@@ -1484,17 +1490,14 @@ function onChromeAction(button: HTMLButtonElement, action: string | undefined): 
       mountOptions?.onBack();
       return true;
     }
-    case "exit-save":
-      saveWorkspace();
-      syncDraft();
-      void Promise.resolve(mountOptions?.onSave?.()).then(() => mountOptions?.onBack?.());
-      return true;
     case "open-content-editor":
+      flushPendingPersist();
       saveWorkspace();
-      syncDraft();
+      syncDraftNow();
       mountOptions?.onBack();
       return true;
     case "assign-to-set":
+      flushPendingPersist();
       saveWorkspace();
       mountOptions?.onAssign?.();
       return true;

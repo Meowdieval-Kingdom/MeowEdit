@@ -13,6 +13,7 @@ test("the discard toggle can be clicked without navigating away", async ({ page 
   await expect(page.locator("[data-back-browser]")).toBeVisible();
   await expect(page.locator("[data-discard-all]")).toBeEnabled();
 
+  await page.locator(".release-actions .topbar-menu-summary").click();
   await page.locator("[data-discard-all]").click();
   const dialog = page.locator("#discard-dialog");
   await expect(dialog).toBeVisible();

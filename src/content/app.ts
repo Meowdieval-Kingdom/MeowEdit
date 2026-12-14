@@ -427,10 +427,14 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       });
   const setRow = (summary: SetSummary) => {
     const audit = auditLine(summary);
+    const localRecord = records[summary.setId];
+    const cloudNewer = !!localRecord && summary.draftVersion > localRecord.draftVersion;
     return '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(summary.name || summary.setId) + "</strong>" +
     (audit ? "<small>" + escapeHtml(audit) + "</small>" : "") + "</div>" +
     '<span class="set-badge">' + (summary.kind === "data" ? "Data" : "Missions") + "</span>" +
     badge(summary) +
+    (state.unpublished.includes(summary.setId) ? '<span class="set-badge draft">Unpublished changes</span>' : "") +
+    (cloudNewer ? '<span class="set-badge draft">Cloud draft newer</span>' : "") +
     '<button type="button" class="text-button icon-button" data-export-set="' + escapeHtml(summary.setId) +
     '" title="Export set JSON" aria-label="Export ' + escapeHtml(summary.setId) + '">↧</button>' +
     (canEditSet(summary.setId)
@@ -487,7 +491,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button danger-text" data-delete-local="' + record.section + "|" + escapeHtml(record.key) + '">Delete</button>' +
     '<button type="button" class="button button-outline" data-assign-local="' + record.section + "|" + escapeHtml(record.key) + '">Assign to set</button></div>'
   ).join("") : '<div class="set-empty">No local drafts yet. Create content below.</div>';
-  const dashboardTabs = ([["unsaved", "Unsaved edits"], ["unpublished", "Ready to publish"], ["local", "Local"], ["cloud", "Cloud"]] as const).map(([id, label]) =>
+  const dashboardTabs = ([["unsaved", "Continue editing"], ["unpublished", "Ready to publish"], ["local", "Local drafts"], ["cloud", "Sets"]] as const).map(([id, label]) =>
     '<button type="button" class="button button-outline set-tab' + (state.dashboardTab === id ? " is-active" : "") +
     '" data-dashboard-tab="' + id + '" aria-pressed="' + (state.dashboardTab === id) + '">' + label + "</button>").join("");
   const panel = (id: AppState["dashboardTab"], content: string) =>
@@ -506,7 +510,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>Your dashboard</h1>' +
-    "<p>Create content locally, then assign it to a set to upload it.</p>" +
+    "<p>Create content locally, assign it to a set, then save and publish from the set page. Publishing always saves first — you never have to refresh from the cloud to publish.</p>" +
     (() => {
       const role = getBridgeRole();
       if (role === "editor") return '<p class="role-hint">You can edit and publish <strong>Team Missions</strong>. Other sets are draft-only for your role — a publisher or admin publishes them.</p>';
@@ -1375,8 +1379,9 @@ function changedCount(state: AppState): number {
 }
 
 function actionButtonRefreshCloud(showNewCloudDraft = false): string {
-  return '<button type="button" class="text-button" data-refresh-cloud' +
-    ' title="Discard local edits and reload this set from the backend">Refresh from cloud' +
+  return '<button type="button" class="menu-item" data-refresh-cloud' +
+    ' title="Throw local edits away and reload this set from the backend. Saving or publishing merges instead of discarding.">' +
+    "Replace local copy with cloud version…" +
     (showNewCloudDraft
       ? '<i class="refresh-dot" role="img" aria-label="New cloud draft available"' +
         ' title="New cloud draft available"></i>'
@@ -1519,10 +1524,10 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   const teamMissionsGuide = state.setId === TEAM_MISSIONS_SET_ID
     && draft.missions.length === 0 && draft.quests.length === 0 && draft.armies.length === 0 && draft.dialogues.length === 0
     ? '<section class="team-missions-guide"><h2>Start with Team Missions</h2>' +
-      "<p>This shared set is empty. A simple start: create content in the sections below, save the draft so teammates can continue it, then publish when validation is clean — it appears in the game under Team Missions.</p>" +
+      "<p>This shared set is empty. A simple start: create content in the sections below, then publish it — publishing uploads the draft first and makes it live in the game under Team Missions.</p>" +
       "<ol><li>Create a mission, quest, army, or dialogue below.</li>" +
-      "<li>Press <strong>Save draft</strong> to upload it for the team.</li>" +
-      "<li>Press <strong>Publish</strong> when the validation list is empty.</li></ol></section>"
+      "<li>Press <strong>Publish</strong> when validation is clean — it uploads the draft first, then goes live.</li>" +
+      "<li>Use <strong>Save draft</strong> mid-work to checkpoint it for the team without publishing.</li></ol></section>"
     : "";
   const validation = issues.length
     ? '<ul class="validation-issue-list">' + issues.map(issue => {
@@ -1539,16 +1544,66 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     }).join("") + "</ul>"
     : '<p class="step-copy">No validation issues. This set is ready to publish.</p>';
 
+  const pendingForSet = state.pending.some(item => item.setId === state.setId);
+  const needsSave = state.dirty || pendingForSet || hasUnsyncedWorkspace(state.setId);
+  const canPublishSet = canPublishForSet(state.setId);
+  const hasUnpublishedSaved = state.unpublished.includes(state.setId);
+  const publishedId = state.publishedPackageId ?? summary?.publishedPackageId;
+  let statusTone = "info";
+  let statusPill = "New draft";
+  let statusText = "Save the draft to upload it, or publish it directly when checks pass.";
+  if (!state.validation.valid) {
+    statusTone = "danger"; statusPill = "Validation blocked";
+    statusText = "Fix the " + issues.length + " validation issue(s) below — saving and publishing are paused until then.";
+  } else if (newCloudDraftAvailable && needsSave) {
+    statusTone = "warn"; statusPill = "Cloud draft is newer";
+    statusText = "Saving or publishing will ask you to merge — your local changes are kept either way.";
+  } else if (needsSave) {
+    statusTone = "warn"; statusPill = "Unsaved local changes";
+    statusText = "Publish saves your draft to the cloud first, then publishes it. Save draft only checkpoints it for teammates.";
+  } else if (hasUnpublishedSaved) {
+    statusTone = "info"; statusPill = "Saved — not published";
+    statusText = "Your draft is saved in the cloud. Publish to make it live for players.";
+  } else if (publishedId) {
+    statusTone = "ok"; statusPill = "Published";
+    statusText = "Players receive this version. New edits will create a fresh draft.";
+  }
+  const publishHint = !canPublishSet
+    ? "Your role can save drafts in this set, but a publisher or admin must publish it. Editors can publish Team Missions."
+    : !state.validation.valid
+      ? "Fix the validation issues below to enable publishing."
+      : needsSave ? "Publish saves first, then goes live." : "Goes live for players immediately.";
+  const changedLabel = changedCount(state);
+  const releaseBar = '<div class="release-bar"><div class="release-status">' +
+    '<span class="status-pill status-' + statusTone + '">' + escapeHtml(statusPill) + "</span><p>" + escapeHtml(statusText) + "</p></div>" +
+    '<div class="release-actions">' +
+    '<button type="button" class="button button-outline" data-save' + (needsSave ? "" : " disabled") +
+    ' title="Uploads your changes as a cloud draft for this set, without publishing">Save draft' +
+    (changedLabel ? " · " + changedLabel + " changed" : "") + "</button>" +
+    '<button type="button" class="button button-primary" data-publish title="' + escapeHtml(canPublishSet
+      ? (state.validation.valid ? "Saves any local changes, then publishes this set to players" : "Fix the validation issues below before publishing")
+      : "Your role cannot publish this set — editors can publish Team Missions only") + '"' +
+    (canPublishSet && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
+    '<details class="topbar-menu"><summary class="button button-outline topbar-menu-summary" aria-haspopup="menu" aria-label="More set actions">⋯ More</summary>' +
+    '<div class="topbar-menu-panel" role="menu">' +
+    actionButtonRefreshCloud(newCloudDraftAvailable) +
+    '<button type="button" class="menu-item danger-text" data-discard-all' +
+    (needsSave ? "" : " disabled") + '>Discard all local changes…</button>' +
+    (canEditSet(state.setId)
+      ? '<button type="button" class="menu-item" data-toggle-set-hidden aria-pressed="' + (draft.set.hidden === true) + '">' +
+        (draft.set.hidden === true ? "Make set visible to players" : "Hide set from players") + "</button>"
+      : "") +
+    '<button type="button" class="menu-item" data-copy-diagnostics title="Copies set id, role, counts, and validation codes — no content">Copy diagnostics</button>' +
+    "</div></details>" +
+    '<p class="release-hint">' + escapeHtml(publishHint) + "</p>" +
+    "</div></div>";
+
   const showError = /conflict|failed|fix the validation|could not|couldn't|error/i.test(state.status);
   container.innerHTML = '<main class="editor-shell"><div class="topbar"><div class="topbar-context">' +
     '<span class="brand-mark">M</span><strong>MeowEdit</strong><span class="context-divider">/</span>' +
+    '<button type="button" class="text-button context-crumb-button" data-back-browser title="Back to dashboard">Dashboard</button><span class="context-divider">/</span>' +
     '<span class="context-crumb">' + escapeHtml(state.setId) + '</span></div><div class="topbar-actions">' +
-    '<button type="button" class="text-button" data-back-browser>Dashboard</button>' +
-    '<span class="version-tag">' + APP_VERSION + '</span>' +
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
-    (canEditSet(state.setId)
-      ? '<button type="button" class="text-button" data-toggle-set-hidden aria-pressed="' + (draft.set.hidden === true) + '">' + (draft.set.hidden === true ? "Hidden" : "Visible") + '</button>'
-      : "") +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>' +
     escapeHtml(draft.set.name.default || state.setId) + "</h1><p>" +
@@ -1563,21 +1618,9 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       if (line) parts.push("<p>" + escapeHtml(line) + "</p>");
       if (role) parts.push("<p>Signed in as " + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
       return parts.join("");
-    })() + "</div></div>" +
+    })() + "</div></div>" + releaseBar +
     '<div class="guided-actions set-tabs">' + tabs + "</div>" + teamMissionsGuide + rows +
     '<section class="content-validation"><h2>Validation</h2>' + validation + "</section>" +
-    '<div class="guided-actions">' +
-    '<button type="button" class="button button-primary" data-save' + (state.dirty ? "" : " hidden") +
-    ' title="Uploads your changes as a private draft for this set">Save draft · ' + changedCount(state) + " changed</button>" +
-    '<button type="button" class="button button-outline" data-publish title="' + escapeHtml(canPublishForSet(state.setId)
-      ? (state.validation.valid ? "Publishes this set to players" : "Fix the validation issues above before publishing")
-      : "Your role cannot publish this set — editors can publish Team Missions only") + '"' +
-    (canPublishForSet(state.setId) && state.validation.valid ? "" : " disabled") + ">Publish</button>" +
-    actionButtonRefreshCloud(newCloudDraftAvailable) +
-    '<button type="button" class="text-button danger-text" data-discard-all' +
-    (state.dirty || state.pending.some(item => item.setId === state.setId) || hasUnsyncedWorkspace(state.setId) ? "" : " disabled") +
-    '>Discard all</button>' +
-    '<button type="button" class="text-button" data-copy-diagnostics title="Copies set id, role, counts, and validation codes — no content">Copy diagnostics</button></div>' +
     (showError ? '<div class="status-banner" role="alert">' + escapeHtml(state.status) + "</div>" : "") +
     '<div class="guided-status" data-status hidden></div>' +
     '<dialog class="confirm-dialog" id="discard-dialog"><form method="dialog"><h2>Discard changes in this set?</h2>' +
@@ -1590,7 +1633,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   writeSession(state);
 
   container.querySelector<HTMLElement>("[data-refresh-cloud]")?.addEventListener("click", () => {
-    if (!window.confirm("Discard local edits and reload this set from the backend?")) return;
+    if (!window.confirm("Replace your local copy with the cloud draft? Unsynced local edits will be discarded. (Saving or publishing normally merges instead — use this only to throw local work away.)")) return;
     const setId = state.setId;
     void resetSetFromCloud(container, state, setId, false, renderSetView).then(ok => {
       if (!ok) {

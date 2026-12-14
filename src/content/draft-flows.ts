@@ -1,6 +1,6 @@
-import { createSetRequest, isDraftConflict, publishRequest, saveDraftRequest } from "./endpoints";
+import { createSetRequest, isDraftConflict, publishRequest, saveDraftRequest, type MissionSetDraftResponse } from "./endpoints";
 import { validateContentSet } from "./validation";
-import { clearWorkspace, markWorkspaceSynced } from "../editor/workspace-store";
+import { clearWorkspace, hasUnsyncedWorkspace, markWorkspaceSynced } from "../editor/workspace-store";
 import { loadPublishedSnapshot, savePublishedSnapshot } from "./snapshots";
 import { saveSession } from "./session";
 import { canPublishForSet, getBridgeFetch, getBridgeUserId } from "../bridge-context";
@@ -492,46 +492,283 @@ export function flashStatus(container: HTMLElement, state: AppState): void {
 
 /** Opens the single classic editor, which owns both Guided and Full modes per category. */
 
+export type MergeChoice = "mine" | "cloud";
+
+export interface DraftMergeEntry {
+  /** Stable merge key: `section:id` per record, or `set` for set-level fields. */
+  key: string;
+  section: DetailSection | "set";
+  id: string;
+  label: string;
+  presence: "mine-only" | "cloud-only" | "both";
+  /** Which side actually changed the record relative to the last synced baseline. */
+  changeOrigin: "mine" | "cloud" | "both";
+  defaultChoice: MergeChoice;
+}
+
+function mergeRecordId(item: unknown): string {
+  const record = asRecord(item);
+  if (typeof record.id === "string" && record.id) return record.id;
+  if (typeof record.sequenceId === "string") return record.sequenceId;
+  return "";
+}
+
+function mergeRecordLabel(section: DetailSection, item: unknown): string {
+  const record = asRecord(item);
+  const textOf = (value: unknown): string => {
+    const textRecord = asRecord(value);
+    return typeof textRecord.default === "string" ? textRecord.default : "";
+  };
+  const label = section === "quests" ? textOf(record.title)
+    : section === "dialogues" ? (typeof record.sequenceId === "string" ? record.sequenceId : "")
+    : textOf(record.name);
+  return label || mergeRecordId(item) || SECTION_LABELS[section];
+}
+
+/** Record-level difference between the local draft and the newer cloud draft, classified against the last synced baseline when available. */
+export function diffDrafts(
+  mine: ContentSetDocument,
+  theirs: ContentSetDocument,
+  baseline?: ContentSetDocument | null
+): DraftMergeEntry[] {
+  const entries: DraftMergeEntry[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const originFor = (mineValue: unknown, theirsValue: unknown, baseValue: unknown): DraftMergeEntry["changeOrigin"] => {
+    if (!baseline) return "both";
+    const mineChanged = !same(mineValue, baseValue);
+    const cloudChanged = !same(theirsValue, baseValue);
+    return mineChanged && cloudChanged ? "both" : cloudChanged ? "cloud" : "mine";
+  };
+  if (!same(mine.set, theirs.set)) {
+    const origin = originFor(mine.set, theirs.set, baseline?.set);
+    entries.push({
+      key: "set", section: "set", id: "set", label: "Set settings (name, mission order, visibility)",
+      presence: "both", changeOrigin: origin, defaultChoice: origin === "cloud" ? "cloud" : "mine"
+    });
+  }
+  for (const section of SECTIONS) {
+    const mineItems = (mine[section] as unknown[]) ?? [];
+    const theirsItems = (theirs[section] as unknown[]) ?? [];
+    const baseItems = (baseline?.[section] as unknown[]) ?? [];
+    const mineById = new Map(mineItems.map(item => [mergeRecordId(item), item]));
+    const theirsById = new Map(theirsItems.map(item => [mergeRecordId(item), item]));
+    const baseById = new Map(baseItems.map(item => [mergeRecordId(item), item]));
+    const ids: string[] = [];
+    for (const item of [...mineItems, ...theirsItems]) {
+      const id = mergeRecordId(item);
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    for (const id of ids) {
+      const mineItem = mineById.get(id);
+      const theirsItem = theirsById.get(id);
+      if (mineItem !== undefined && theirsItem !== undefined && same(mineItem, theirsItem)) continue;
+      const presence: DraftMergeEntry["presence"] = mineItem === undefined ? "cloud-only"
+        : theirsItem === undefined ? "mine-only" : "both";
+      const origin = presence === "mine-only" ? "mine" : presence === "cloud-only" ? "cloud"
+        : originFor(mineItem, theirsItem, baseById.get(id));
+      entries.push({
+        key: section + ":" + id, section, id,
+        label: mergeRecordLabel(section, mineItem ?? theirsItem),
+        presence, changeOrigin: origin,
+        defaultChoice: origin === "cloud" ? "cloud" : "mine"
+      });
+    }
+  }
+  return entries;
+}
+
+/** Builds the merged draft from per-record choices; ambiguous/missing choices default to the safe side. */
+export function applyMergeChoices(
+  mine: ContentSetDocument,
+  theirs: ContentSetDocument,
+  choices: ReadonlyMap<string, MergeChoice>
+): ContentSetDocument {
+  const merged = structuredClone(theirs) as ContentSetDocument;
+  if (choices.get("set") !== "cloud") merged.set = structuredClone(mine.set);
+  for (const section of SECTIONS) {
+    const mineItems = (mine[section] as unknown[]) ?? [];
+    const theirsItems = (theirs[section] as unknown[]) ?? [];
+    const mineIds = new Set(mineItems.map(mergeRecordId));
+    const theirsById = new Map(theirsItems.map(item => [mergeRecordId(item), item]));
+    const included: unknown[] = [];
+    mineItems.forEach(item => {
+      const id = mergeRecordId(item);
+      const choice = choices.get(section + ":" + id);
+      if (choice === "cloud" && !theirsById.has(id)) return;
+      included.push(structuredClone(choice === "cloud" ? theirsById.get(id) : item));
+    });
+    theirsItems.forEach(item => {
+      const id = mergeRecordId(item);
+      if (mineIds.has(id)) return;
+      if (choices.get(section + ":" + id) === "mine") return;
+      included.push(structuredClone(item));
+    });
+    (merged[section] as unknown[]) = included;
+  }
+  merged.set.missionOrder = merged.missions.map(mission => mission.id);
+  return merged;
+}
+
+/** Asks which version of each differing record to keep. Resolves null when cancelled (nothing is overwritten). */
+export function promptMergeChoices(
+  entries: DraftMergeEntry[],
+  cloudVersion: number
+): Promise<Map<string, MergeChoice> | null> {
+  return new Promise(resolve => {
+    document.querySelectorAll(".merge-dialog").forEach(element => element.remove());
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirm-dialog merge-dialog";
+    dialog.setAttribute("aria-labelledby", "merge-dialog-title");
+    const rows = entries.map((entry, index) => {
+      const sub = entry.presence === "mine-only" ? "Only in your version"
+        : entry.presence === "cloud-only" ? "Only in the cloud version"
+        : entry.changeOrigin === "cloud" ? "Changed in the cloud version"
+        : entry.changeOrigin === "mine" ? "Changed in your version" : "Changed in both versions";
+      const scope = entry.section === "set" ? "Set" : SECTION_LABELS[entry.section];
+      const radio = (value: MergeChoice, label: string) =>
+        '<label class="merge-choice"><input type="radio" name="merge-' + index + '" value="' + value + '"' +
+        (entry.defaultChoice === value ? " checked" : "") + "> " + label + "</label>";
+      return '<div class="merge-row" data-merge-key="' + escapeHtml(entry.key) + '">' +
+        '<div class="merge-row-main"><strong>' + escapeHtml(entry.label) + "</strong><small>" +
+        escapeHtml(scope) + " · " + sub + "</small></div>" +
+        '<div class="merge-options">' + radio("mine", "Mine") + radio("cloud", "Cloud") + "</div></div>";
+    }).join("");
+    dialog.innerHTML = '<h2 id="merge-dialog-title">The cloud draft changed (v' + cloudVersion + ")</h2>" +
+      "<p>Someone saved newer changes while you were editing. Nothing is lost yet: choose per item which version to keep. " +
+      "Items changed on both sides default to yours — switch those to Cloud if the cloud version should win.</p>" +
+      '<div class="merge-list">' + rows + "</div>" +
+      '<div class="dialog-actions"><button type="button" class="button button-outline" data-merge-cancel>Cancel — keep my local copy</button>' +
+      '<button type="button" class="button button-primary" data-merge-confirm>Merge and save</button></div>';
+    let settled = false;
+    const settle = (value: Map<string, MergeChoice> | null) => {
+      if (settled) return;
+      settled = true;
+      dialog.remove();
+      resolve(value);
+    };
+    dialog.querySelector<HTMLElement>("[data-merge-cancel]")?.addEventListener("click", () => settle(null));
+    dialog.addEventListener("cancel", () => settle(null));
+    dialog.querySelector<HTMLElement>("[data-merge-confirm]")?.addEventListener("click", () => {
+      const choices = new Map<string, MergeChoice>();
+      entries.forEach((entry, index) => {
+        const checked = dialog.querySelector<HTMLInputElement>('input[name="merge-' + index + '"]:checked');
+        choices.set(entry.key, checked?.value === "cloud" ? "cloud" : "mine");
+      });
+      settle(choices);
+    });
+    document.body.append(dialog);
+    try {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    } catch {
+      dialog.setAttribute("open", "");
+    }
+  });
+}
+
+/**
+ * Saves the draft, resolving a version conflict by merging with the newer cloud
+ * draft instead of forcing a destructive refresh. Local work is never dropped
+ * silently: cancelling the merge keeps the local copy untouched.
+ */
 export async function saveDraft(state: AppState): Promise<string> {
   if (!state.validation.valid) {
     state.status = "Fix the validation issues before uploading.";
     return state.status;
   }
-  try {
-    const creating = state.draftVersion === 0;
-    const request = creating
-      ? createSetRequest(state.setId, state.draft)
-      : saveDraftRequest(state.draftVersion, state.draft);
-    const result = await requestJson<{ draftVersion: number; currentVersion?: number; code?: string }>(
-      creating ? "/v1/editor/mission-sets" : "/v1/editor/mission-sets/" + encodeURIComponent(state.setId),
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) }
-    );
-    if (isDraftConflict(result)) {
-      state.status = "Draft conflict: the server is at version " + result.currentVersion + ". Reopen the set to refresh.";
-      return state.status;
-    }
-    if (typeof result?.draftVersion !== "number") {
-      state.status = "The server response was missing the draft version; nothing was marked saved.";
-      return state.status;
-    }
-    state.draftVersion = result.draftVersion;
+  const finishSaved = (version: number, merged: boolean): string => {
+    state.draftVersion = version;
     state.dirty = false;
     state.baseline = structuredClone(state.draft);
-    state.status = "Saved changes to " + state.setId + " (v" + result.draftVersion + "). Publish to make them live for players.";
+    state.status = "Saved changes to " + state.setId + " (v" + version + ")." +
+      (merged ? " Cloud changes were merged in." : "") +
+      " Publish to make them live for players.";
     markWorkspaceSynced(state.setId, state.draftVersion);
     markSetSaved(state, state.setId);
     persistLocal(state);
-    await refreshSets(state);
     return state.status;
-  } catch (error) {
-    if (error instanceof RequestError && error.status === 409) {
-      const conflict = error.body as { currentVersion?: number } | undefined;
-      state.status = "Draft conflict: the server is at version " + (conflict?.currentVersion ?? "?") + ". Reopen the set to refresh.";
-    } else {
+  };
+  if (state.draftVersion === 0) {
+    try {
+      const result = await requestJson<{ draftVersion: number }>(
+        "/v1/editor/mission-sets",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(createSetRequest(state.setId, state.draft)) }
+      );
+      if (typeof result?.draftVersion !== "number") {
+        state.status = "The server response was missing the draft version; nothing was marked saved.";
+        return state.status;
+      }
+      const status = finishSaved(result.draftVersion, false);
+      await refreshSets(state);
+      return status;
+    } catch (error) {
       state.status = error instanceof Error ? error.message : "Upload failed.";
+      return state.status;
     }
-    return state.status;
   }
+  let mergedAny = false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let result: { draftVersion?: number; currentVersion?: number; code?: string } | undefined;
+    try {
+      result = await requestJson<{ draftVersion: number; currentVersion?: number; code?: string }>(
+        "/v1/editor/mission-sets/" + encodeURIComponent(state.setId),
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(saveDraftRequest(state.draftVersion, state.draft)) }
+      );
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 409) {
+        result = { code: "draft_conflict", currentVersion: (error.body as { currentVersion?: number } | undefined)?.currentVersion };
+      } else {
+        state.status = error instanceof Error ? error.message : "Upload failed.";
+        return state.status;
+      }
+    }
+    if (!isDraftConflict(result)) {
+      if (typeof result?.draftVersion !== "number") {
+        state.status = "The server response was missing the draft version; nothing was marked saved.";
+        return state.status;
+      }
+      const status = finishSaved(result.draftVersion, mergedAny);
+      await refreshSets(state);
+      return status;
+    }
+    let cloud: MissionSetDraftResponse;
+    try {
+      cloud = await requestJson<MissionSetDraftResponse>(
+        "/v1/editor/mission-sets/" + encodeURIComponent(state.setId));
+    } catch {
+      state.status = "Draft conflict: the cloud draft changed, but the newer version could not be loaded. " +
+        "Your local changes are kept on this device — try saving again.";
+      return state.status;
+    }
+    normalizeDraft(cloud.draft);
+    normalizeDraftSettings(cloud.draft);
+    const entries = diffDrafts(state.draft, cloud.draft, state.baseline);
+    if (!entries.length) {
+      state.draftVersion = cloud.draftVersion;
+      continue;
+    }
+    const choices = await promptMergeChoices(entries, cloud.draftVersion);
+    if (!choices) {
+      state.status = "Save cancelled — the cloud draft is now v" + cloud.draftVersion +
+        ". Your local changes are kept on this device; nothing was overwritten.";
+      return state.status;
+    }
+    const mergedDraft = applyMergeChoices(state.draft, cloud.draft, choices);
+    state.draft = mergedDraft;
+    state.draftVersion = cloud.draftVersion;
+    state.validation = validateContentSet(mergedDraft, state.capabilities);
+    state.dirty = true;
+    persistLocal(state);
+    mergedAny = true;
+    if (!state.validation.valid) {
+      state.status = "Fix the validation issues in the merged draft before uploading. " +
+        "Your merged local copy is kept — nothing was overwritten.";
+      return state.status;
+    }
+  }
+  state.status = "Draft conflict: the cloud draft changed again while saving. " +
+    "Your local copy is kept on this device — try saving or publishing again.";
+  return state.status;
 }
 
 export async function publishDraft(state: AppState): Promise<string> {
@@ -543,11 +780,12 @@ export async function publishDraft(state: AppState): Promise<string> {
     state.status = "Publish cancelled.";
     return state.status;
   }
-  if (state.dirty || state.pending.some(item => item.setId === state.setId)) {
+  const needsSave = () => state.dirty || state.pending.some(item => item.setId === state.setId) || hasUnsyncedWorkspace(state.setId);
+  if (needsSave()) {
     const saved = await saveDraft(state);
-    if (saved.startsWith("Draft conflict") || saved.startsWith("Fix the validation") || saved.startsWith("Upload failed")) return saved;
+    if (!saved.startsWith("Saved changes")) return saved;
   }
-  try {
+  const publishOnce = async (): Promise<string> => {
     const result = await requestJson<{ packageId: string; contentHash?: string }>(
       "/v1/editor/mission-sets/" + encodeURIComponent(state.setId) + "/publish",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(publishRequest(state.draftVersion)) }
@@ -565,12 +803,22 @@ export async function publishDraft(state: AppState): Promise<string> {
     persistLocal(state);
     await refreshSets(state);
     return state.status;
+  };
+  try {
+    return await publishOnce();
   } catch (error) {
     if (error instanceof RequestError && error.status === 409) {
-      state.status = "Draft conflict: reload the set before publishing.";
-    } else {
-      state.status = error instanceof Error ? error.message : "Publish failed.";
+      // The cloud draft moved between saving and publishing: merge-and-save, then retry once.
+      const saved = await saveDraft(state);
+      if (!saved.startsWith("Saved changes")) return saved;
+      try {
+        return await publishOnce();
+      } catch (retryError) {
+        state.status = retryError instanceof Error ? retryError.message : "Publish failed.";
+        return state.status;
+      }
     }
+    state.status = error instanceof Error ? error.message : "Publish failed.";
     return state.status;
   }
 }

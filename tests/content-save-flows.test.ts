@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
+import { saveDraft, publishDraft, diffDrafts, applyMergeChoices } from "../src/content/draft-flows";
+import type { AppState } from "../src/content/app";
 import { markWorkspaceDirty, markWorkspaceSynced, hasUnsyncedWorkspace } from "../src/editor/workspace-store";
 import { mountApp } from "../src/content/app";
 
@@ -52,21 +54,37 @@ describe("save and publish flows", () => {
         return new Response(JSON.stringify({ sets: [{ setId: "test-set", draftVersion: 2 }] }), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({ sets: [{ setId: "test-set", draftVersion: 2 }] }), { status: 200, headers: { "content-type": "application/json" } });
     });
+    container.querySelector<HTMLElement>('[data-toggle-set-hidden]')!.click();
+    await vi.waitFor(() => expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(false));
     container.querySelector<HTMLElement>("[data-save]")!.click();
     await vi.waitFor(() => expect(container.textContent).toContain("Saved changes to test-set (v3)"));
   });
 
-  it("reports a 409 draft conflict from the HTTP error body", async () => {
+  it("merges with the newer cloud draft on a save conflict instead of forcing a refresh", async () => {
     await openSet();
-    mockApi(requestPath => {
+    const cloud = structuredClone(valid);
+    cloud.quests[0].title.default = "Cloud Quest";
+    let posts = 0;
+    mockApi((requestPath, init) => {
+      if (requestPath.endsWith("/mission-sets/test-set") && init?.method === "POST") {
+        posts += 1;
+        if (posts === 1) return new Response(JSON.stringify({ code: "draft_conflict", currentVersion: 9 }), { status: 409, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ draftVersion: 10 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
       if (requestPath.endsWith("/mission-sets/test-set"))
-        return new Response(JSON.stringify({ code: "draft_conflict", currentVersion: 9 }), { status: 409, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ setId: "test-set", draftVersion: 9, draft: cloud }), { status: 200, headers: { "content-type": "application/json" } });
       if (requestPath === "/v1/editor/capabilities")
         return new Response(JSON.stringify(caps), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({ sets: [{ setId: "test-set", draftVersion: 2 }] }), { status: 200, headers: { "content-type": "application/json" } });
     });
+    container.querySelector<HTMLElement>('[data-toggle-set-hidden]')!.click();
+    await vi.waitFor(() => expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(false));
     container.querySelector<HTMLElement>("[data-save]")!.click();
-    await vi.waitFor(() => expect(container.textContent).toContain("server is at version 9"));
+    await vi.waitFor(() => expect(document.querySelector(".merge-dialog")).not.toBeNull());
+    expect(document.querySelector(".merge-dialog")!.textContent).toContain("Changed in the cloud version");
+    document.querySelector<HTMLElement>("[data-merge-confirm]")!.click();
+    await vi.waitFor(() => expect(container.textContent).toContain("Saved changes to test-set (v10)"));
+    expect(posts).toBe(2);
   });
 
   it("reports the published package when the server hash matches", async () => {
@@ -92,6 +110,85 @@ describe("save and publish flows", () => {
     expect(hasUnsyncedWorkspace("test-set")).toBe(true);
     markWorkspaceSynced("test-set", 3);
     expect(hasUnsyncedWorkspace("test-set")).toBe(false);
+  });
+
+  function directState(): AppState {
+    const draft = structuredClone(valid);
+    draft.missions[0].name.default = "My Mission";
+    return {
+      capabilities: caps, sets: [{ setId: "test-set", draftVersion: 9 }], view: "set", activeSection: "missions",
+      setId: "test-set", draft, draftVersion: 2, status: "", validation: { valid: true, issues: [] },
+      help: false, savedAt: null, lastEdited: null, recent: [], pending: [], unpublished: [],
+      tabs: {}, dashboardTab: "cloud", dirty: true, baseline: structuredClone(valid)
+    } as unknown as AppState;
+  }
+
+  function conflictCloud() {
+    const cloud = structuredClone(valid);
+    cloud.quests[0].title.default = "Cloud Quest";
+    return cloud;
+  }
+
+  function conflictMock(bag: { posts: Array<{ expectedDraftVersion?: number; draft?: { missions: Array<{ name: { default: string } }>; quests: Array<{ title: { default: string } }> } }>; publishBody?: { expectedDraftVersion?: number } }) {
+    mockApi((requestPath, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) as { expectedDraftVersion?: number; draft?: never } : undefined;
+      if (requestPath === "/v1/editor/capabilities")
+        return new Response(JSON.stringify(caps), { status: 200, headers: { "content-type": "application/json" } });
+      if (requestPath.endsWith("/publish")) {
+        bag.publishBody = body;
+        return new Response(JSON.stringify({ packageId: "pkg-merged", contentHash: "pkg-merged" }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (requestPath.endsWith("/mission-sets/test-set") && init?.method === "POST") {
+        bag.posts.push(body as never);
+        if (bag.posts.length === 1)
+          return new Response(JSON.stringify({ code: "draft_conflict", currentVersion: 9 }), { status: 409, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ draftVersion: 10 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (requestPath.endsWith("/mission-sets/test-set"))
+        return new Response(JSON.stringify({ setId: "test-set", draftVersion: 9, draft: conflictCloud() }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ sets: [{ setId: "test-set", draftVersion: 10 }] }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+  }
+
+  it("classifies merge entries against the baseline and applies the defaults", () => {
+    const state = directState();
+    const entries = diffDrafts(state.draft, conflictCloud(), state.baseline);
+    const mission = entries.find(entry => entry.section === "missions")!;
+    const quest = entries.find(entry => entry.section === "quests")!;
+    expect(mission).toMatchObject({ changeOrigin: "mine", defaultChoice: "mine" });
+    expect(quest).toMatchObject({ changeOrigin: "cloud", defaultChoice: "cloud" });
+    const merged = applyMergeChoices(state.draft, conflictCloud(), new Map(entries.map(entry => [entry.key, entry.defaultChoice])));
+    expect(merged.missions[0].name.default).toBe("My Mission");
+    expect(merged.quests[0].title.default).toBe("Cloud Quest");
+  });
+
+  it("keeps local work untouched when the merge is cancelled", async () => {
+    const bag = { posts: [] as never[] };
+    conflictMock(bag as never);
+    const state = directState();
+    const promise = saveDraft(state);
+    await vi.waitFor(() => expect(document.querySelector("[data-merge-cancel]")).not.toBeNull());
+    document.querySelector<HTMLElement>("[data-merge-cancel]")!.click();
+    const status = await promise;
+    expect(status).toContain("Save cancelled");
+    expect(state.draft.missions[0].name.default).toBe("My Mission");
+    expect(state.draftVersion).toBe(2);
+  });
+
+  it("publishes local progress through merge without a destructive refresh", async () => {
+    const bag = { posts: [] as never[] } as { posts: Array<{ expectedDraftVersion?: number; draft?: { missions: Array<{ name: { default: string } }>; quests: Array<{ title: { default: string } }> } }>; publishBody?: { expectedDraftVersion?: number } };
+    conflictMock(bag);
+    const state = directState();
+    const promise = publishDraft(state);
+    await vi.waitFor(() => expect(document.querySelector("[data-merge-confirm]")).not.toBeNull());
+    document.querySelector<HTMLElement>("[data-merge-confirm]")!.click();
+    const status = await promise;
+    expect(status).toContain("Published pkg-merged");
+    expect(bag.posts).toHaveLength(2);
+    expect(bag.posts[1].expectedDraftVersion).toBe(9);
+    expect(bag.posts[1].draft?.missions[0].name.default).toBe("My Mission");
+    expect(bag.posts[1].draft?.quests[0].title.default).toBe("Cloud Quest");
+    expect(bag.publishBody?.expectedDraftVersion).toBe(10);
   });
 });
 

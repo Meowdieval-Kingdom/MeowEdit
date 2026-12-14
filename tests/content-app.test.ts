@@ -128,7 +128,7 @@ describe("set manager and single editor", () => {
     expect(container.textContent).toContain("Your dashboard");
   });
 
-  it("toggles help text and hides the Save draft button until the set changes", async () => {
+  it("toggles help text and disables the Save draft button until the set changes", async () => {
     container.querySelector<HTMLElement>("[data-toggle-help]")!.click();
     expect(container.querySelector(".editor-main")!.classList.contains("help-visible")).toBe(true);
     container.querySelector<HTMLElement>("[data-toggle-help]")!.click();
@@ -136,7 +136,7 @@ describe("set manager and single editor", () => {
 
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
     await vi.waitFor(() => expect(container.querySelector(".content-validation")).not.toBeNull());
-    expect(container.querySelector<HTMLElement>("[data-save]")!.hidden).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(true);
     container.querySelector<HTMLElement>('[data-section="quests"]')!.click();
     container.querySelector<HTMLElement>('[data-add-set-item="quests"]')!.click();
     expect(location.hash).toContain("#/edit/published-set/quests/");
@@ -152,7 +152,7 @@ describe("set manager and single editor", () => {
       unpublished: ["published-set"]
     }));
     await mountApp(container);
-    expect(container.textContent).toContain("Unsaved edits");
+    expect(container.textContent).toContain("Continue editing");
     expect(container.querySelector('[data-save-pending]')).not.toBeNull();
     expect(container.querySelector('[data-discard-pending]')).not.toBeNull();
     expect(container.textContent).toContain("Ready to publish");
@@ -329,8 +329,9 @@ describe("set manager and single editor", () => {
   it("blocks upload while validation fails", async () => {
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
     await vi.waitFor(() => expect(container.querySelector("[data-save]")).not.toBeNull());
-    container.querySelector<HTMLElement>("[data-save]")!.click();
-    await vi.waitFor(() => expect(container.textContent).toContain("Fix the validation issues"));
+    expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>("[data-publish]")!.disabled).toBe(true);
+    expect(container.textContent).toContain("Validation blocked");
   });
 
   it("restores the help preference across remounts", async () => {

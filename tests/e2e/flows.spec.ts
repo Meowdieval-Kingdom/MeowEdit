@@ -18,6 +18,7 @@ test("imports a workspace JSON through the transfer dialog", async ({ page }, te
   if (testInfo.project.name !== "desktop") return;
   await page.goto("/tests/e2e/harness-editor.html?type=armies&mode=full");
   await expect(page.locator("#app .workspace-main")).toBeVisible();
+  await page.locator(".topbar-actions .topbar-menu-summary").click();
   await page.locator('[data-action="open-transfer"]').click();
   await page.locator("#transfer-file").setInputFiles({
     name: "workspace.json",

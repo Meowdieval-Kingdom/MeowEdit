@@ -236,7 +236,7 @@ describe("editor", () => {
     await vi.waitFor(() => expect(document.querySelector(".mission-floor-tab")).not.toBeNull());
   });
 
-  it("offers JSON transfer in the full editor and not in the topbar", async () => {
+  it("offers JSON transfer in the More menu in the full editor", async () => {
     const fullSet = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8")) as ContentSetDocument;
     const { mountEditor } = await import("../src/editor/main");
     const mount = (section: string, index: number) => mountEditor({
@@ -245,9 +245,9 @@ describe("editor", () => {
     });
     for (const section of ["dialogues", "quests", "armies", "missions"]) {
       mount(section, 0);
-      await vi.waitFor(() => expect(document.querySelector(".editor-transfer-bar")).not.toBeNull());
-      expect(document.querySelectorAll('.editor-transfer-bar [data-action="open-transfer"]')).toHaveLength(1);
-      expect(document.querySelector('.topbar-actions [data-action="open-transfer"]')).toBeNull();
+      await vi.waitFor(() => expect(document.querySelector('.topbar-actions [data-action="open-transfer"]')).not.toBeNull());
+      expect(document.querySelectorAll('.topbar-menu-panel [data-action="open-transfer"]')).toHaveLength(1);
+      expect(document.querySelector(".editor-transfer-bar")).toBeNull();
     }
   });
 

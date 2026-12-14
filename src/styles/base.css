@@ -425,6 +425,23 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 .field input, .field select { height: 36px; }
 .field input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: #647552; flex: 0 0 auto; }
+
+/* Shared overflow menu (editor topbar + set release bar) and merge dialog. */
+.topbar-menu { position: relative; flex: 0 0 auto; }
+.topbar-menu-summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.topbar-menu-summary::-webkit-details-marker { display: none; }
+.topbar-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 240px; display: grid; gap: 2px; padding: 8px; background: #fdfdf8; border: 1px solid #dde1d5; border-radius: 10px; box-shadow: 0 14px 34px rgba(39, 52, 43, .18); }
+.menu-item, .topbar-menu-panel .help-toggle { display: flex; width: 100%; align-items: center; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #3f453b; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.menu-item:hover, .topbar-menu-panel .help-toggle:hover { background: #ecefe7; }
+.menu-item:disabled { opacity: .45; cursor: default; background: transparent; }
+.merge-dialog { width: min(640px, calc(100vw - 32px)); }
+.merge-list { display: grid; gap: 6px; max-height: 46vh; overflow: auto; margin: 12px 0; }
+.merge-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 11px; background: #f7f8f2; border: 1px solid #e2e6da; border-radius: 8px; }
+.merge-row-main strong { display: block; font-size: 11px; color: #33413a; }
+.merge-row-main small { display: block; margin-top: 2px; font-size: 9px; color: #7a8478; }
+.merge-options { display: flex; gap: 12px; flex: 0 0 auto; }
+.merge-choice { display: inline-flex; gap: 5px; align-items: center; font-size: 11px; color: #33413a; cursor: pointer; }
+.merge-choice input { accent-color: #647552; }
 .field textarea { min-height: 70px; resize: vertical; line-height: 1.5; }
 .field input::placeholder, .field textarea::placeholder { color: #afb7ad; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: #94af94; box-shadow: 0 0 0 3px rgba(112, 151, 112, 0.09); outline: 0; }

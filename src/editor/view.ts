@@ -7,10 +7,10 @@ import type {
   Workspace
 } from "./model";
 import { dialogueMomentName } from "./model";
-import { canPublish, getBridgeUserId } from "../bridge-context";
+import { getBridgeUserId } from "../bridge-context";
 import type { ValidationIssue } from "./validation";
 import {
-  escapeHtml, actionButton, scratchMode, guidedFinalStepActive, setGuidedFinalStepActive, selectedItem,
+  escapeHtml, actionButton, scratchMode, setGuidedFinalStepActive, selectedItem,
   humanizeIdentifier, helpToggleButton, type RelatedEditorReturnState
 } from "./fields";
 import type { ArmyCatalogKind } from "./army-catalog";
@@ -237,18 +237,25 @@ export function renderApp(
   const guidedCompact = editorMode === "guided" && item !== null;
   const hasErrors = allIssues.some(issue => issue.level === "error");
   const bridgeUserId = getBridgeUserId();
+  const moreMenu = '<details class="topbar-menu"><summary class="button button-outline topbar-menu-summary" aria-haspopup="menu" aria-label="More actions">⋯ More</summary>' +
+    '<div class="topbar-menu-panel" role="menu">' +
+    actionButton("open-transfer", "Import / export JSON…", "menu-item") +
+    (bridgeUserId && !scratchMode ? actionButton("exit-discard", "Discard set changes & exit…", "menu-item danger-text") : "") +
+    (item ? helpToggleButton(helpVisible) : "") +
+    (bridgeUserId ? actionButton("bridge-sign-out", "Sign out", "menu-item") : "") +
+    "</div></details>";
+  const publishDisabled = !publishAllowed;
   const toolbar = '<div class="topbar-actions">' +
     actionButton("toggle-context", "☰ Context", "text-button") +
     actionButton("open-content-picker", "Browse", "text-button", ' aria-haspopup="dialog"') +
     (relatedReturnState ? actionButton("return-to-parent", "← " + escapeHtml(relatedReturnState.label), "text-button return-to-parent", ' aria-label="Return to ' + escapeHtml(relatedReturnState.parent) + '" title="Return to ' + escapeHtml(relatedReturnState.parent) + '"') : "") +
-    (bridgeUserId && publishAllowed && canPublish() ? actionButton("publish-package", "Publish", "button button-primary", publishAllowed ? "" : " disabled") : "") +
-    (bridgeUserId ? actionButton("save-package", scratchMode ? "Save locally" : "Save to cloud", "button button-outline",
+    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor", ' title="Back — local edits stay on this device; Save draft uploads them"') : "") +
+    (bridgeUserId ? actionButton("save-package", scratchMode ? "Save locally" : "Save draft", "button button-outline",
       canSave ? "" : " disabled title=\"No changes to save yet\"") : "") +
-    (bridgeUserId && !scratchMode ? actionButton("exit-save", "Exit & save", "button button-outline") +
-      actionButton("exit-discard", "Exit & discard", "text-button danger-text") : "") +
-    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor") : "") +
-    (bridgeUserId ? actionButton("bridge-sign-out", "Sign out", "text-button bridge-sign-out") : "") +
-    (item ? helpToggleButton(helpVisible) : "") +
+    (scratchMode && bridgeUserId ? actionButton("assign-to-set", "Assign to set…", "button button-primary") : "") +
+    (bridgeUserId && !scratchMode ? actionButton("publish-package", "Publish", "button button-primary",
+      publishDisabled ? " disabled title=\"" + (hasErrors ? "Fix validation issues first" : "Publishing is not available for this set or role") + "\"" : ' title="Saves your draft to the cloud, then publishes it to players"') : "") +
+    moreMenu +
     '</div>';
   let content: string;
   if (!item) {
@@ -289,9 +296,6 @@ export function renderApp(
     '<div class="app-layout">' +
     renderContextSidebar(workspace, editorTabs.map(tab => tab.key), activeTabKey) +
     '<div class="stage-wrap">' + content +
-    (item && (editorMode === "full" || guidedFinalStepActive) ? '<div class="editor-transfer-bar">' +
-      (scratchMode ? actionButton("assign-to-set", "Assign to set", "button button-primary") : "") +
-      actionButton("open-transfer", "Import / export JSON", "text-button transfer-button") + '</div>' : '') +
     '</div>' +
     '</div>' +
     '<div class="toast-region" id="toast-region" aria-live="polite"></div>' +
