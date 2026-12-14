@@ -901,6 +901,18 @@ describe("editor rendering", () => {
     expect(actions).toContain('data-action="open-guided-editor"');
   });
 
+  it("renders the default mission map with Start at the bottom and Boss at the top", () => {
+    const workspace = workspaceFixture();
+    const mission = workspace.missions[0];
+    workspace.selectedType = "mission";
+    workspace.selectedKey = mission.key;
+    const html = renderApp(workspace, rosterFixture, catalog, [], { step: 0, mode: "full" });
+    const topOf = (nodeId: string) => Number(html.match(new RegExp('data-node-id="' + nodeId + '"[^>]*top:(\\d+)px'))?.[1]);
+    const startTop = topOf("start");
+    const bossTop = topOf(mission.floors[0].nodes.find(node => node.kind === "Boss")!.id);
+    expect(startTop).toBeGreaterThan(bossTop);
+  });
+
   it("renders contextual return actions and linked-content shortcuts", () => {
     const workspace = workspaceFixture();
     const mission = workspace.missions[0];

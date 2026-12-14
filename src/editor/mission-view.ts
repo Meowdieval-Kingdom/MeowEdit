@@ -406,7 +406,9 @@ export function renderMissionEditor(
     const maxY = Math.max(...mapCoordinates.map(node => node.y));
     const snap = 120;
     const offsetX = 120 - minX * snap;
-    const offsetY = 100 - minY * snap;
+    // The editor mirrors the in-game map: authored y+ points up (north), so
+    // Start (0,0) renders at the bottom and higher-y nodes (Boss/End) at the top.
+    const offsetY = 100 + maxY * snap;
     const canvasWidth = Math.max(720, (maxX - minX) * snap + 240);
     const canvasHeight = Math.max(420, (maxY - minY) * snap + 200);
     const routeLines = floor.routes.map(route => {
@@ -414,9 +416,9 @@ export function renderMissionEditor(
       const to = floor.nodes.find(node => node.id === route.toNodeId);
       if (!from || !to) return "";
       const fromCenterX = offsetX + from.x * snap;
-      const fromCenterY = offsetY + from.y * snap;
+      const fromCenterY = offsetY - from.y * snap;
       const toCenterX = offsetX + to.x * snap;
-      const toCenterY = offsetY + to.y * snap;
+      const toCenterY = offsetY - to.y * snap;
       const dx = toCenterX - fromCenterX;
       const dy = toCenterY - fromCenterY;
       const distance = Math.hypot(dx, dy) || 1;
@@ -438,13 +440,13 @@ export function renderMissionEditor(
     const selectedRouteFrom = selectedRoute && floor.nodes.find(node => node.id === selectedRoute.fromNodeId);
     const selectedRouteTo = selectedRoute && floor.nodes.find(node => node.id === selectedRoute.toNodeId);
     const selectedRouteX = selectedRouteFrom && selectedRouteTo ? offsetX + ((selectedRouteFrom.x + selectedRouteTo.x) / 2) * snap : 0;
-    const selectedRouteY = selectedRouteFrom && selectedRouteTo ? offsetY + ((selectedRouteFrom.y + selectedRouteTo.y) / 2) * snap : 0;
+    const selectedRouteY = selectedRouteFrom && selectedRouteTo ? offsetY - ((selectedRouteFrom.y + selectedRouteTo.y) / 2) * snap : 0;
     const selectedRouteRemove = selectedRoute && selectedRouteFrom && selectedRouteTo
       ? '<button type="button" class="mission-route-remove-float" style="left:' + selectedRouteX + 'px;top:' + selectedRouteY + 'px" data-action="mission-remove-route" data-route-id="' + escapeHtml(selectedRoute.id) + '" aria-label="Disconnect ' + escapeHtml(selectedRouteFrom.label + " and " + selectedRouteTo.label) + '" title="Disconnect">×</button>'
       : "";
     const pendingNode = floor.nodes.find(node => node.id === viewState.pendingPlugFromId);
     const pendingX = pendingNode ? offsetX + pendingNode.x * snap + 62 : 0;
-    const pendingY = pendingNode ? offsetY + pendingNode.y * snap : 0;
+    const pendingY = pendingNode ? offsetY - pendingNode.y * snap : 0;
     const pendingLine = '<line class="mission-route-draft" x1="' + pendingX + '" y1="' + pendingY + '" x2="' + pendingX + '" y2="' + pendingY + '"' + (pendingNode ? "" : " hidden") + '/>';
     const portStyle = (dx: number, dy: number, perpendicular = 0): string => {
       const distance = Math.hypot(dx, dy) || 1;
@@ -472,9 +474,9 @@ export function renderMissionEditor(
       const outLen = Math.hypot(outDir.x, outDir.y) || 1;
       const inLen = Math.hypot(inDir.x, inDir.y) || 1;
       const sameDirection = Math.abs(outDir.x / outLen - inDir.x / inLen) < 0.01 && Math.abs(outDir.y / outLen - inDir.y / inLen) < 0.01;
-      const outputStyle = portStyle(outDir.x, outDir.y);
-      const inputStyle = portStyle(inDir.x, inDir.y, sameDirection ? 13 : 0);
-      return '<div draggable="true" class="mission-node mission-node-' + node.kind.toLowerCase() + (selectedNode?.id === node.id ? " is-selected" : "") + (viewState.pendingPlugFromId === node.id ? " is-route-source" : "") + '" data-mission-node data-node-id="' + escapeHtml(node.id) + '" style="left:' + (offsetX + node.x * snap) + 'px;top:' + (offsetY + node.y * snap) + 'px">' +
+      const outputStyle = portStyle(outDir.x, -outDir.y);
+      const inputStyle = portStyle(inDir.x, -inDir.y, sameDirection ? 13 : 0);
+      return '<div draggable="true" class="mission-node mission-node-' + node.kind.toLowerCase() + (selectedNode?.id === node.id ? " is-selected" : "") + (viewState.pendingPlugFromId === node.id ? " is-route-source" : "") + '" data-mission-node data-node-id="' + escapeHtml(node.id) + '" style="left:' + (offsetX + node.x * snap) + 'px;top:' + (offsetY - node.y * snap) + 'px">' +
       '<button type="button" class="mission-node-port mission-node-input" style="' + inputStyle + '" data-mission-port="input" data-node-id="' + escapeHtml(node.id) + '" aria-label="Connect into ' + escapeHtml(node.label) + '" title="Drop a connection here"></button>' +
       '<button type="button" class="mission-node-select" data-action="mission-node" data-node-id="' + escapeHtml(node.id) + '" aria-label="Edit ' + escapeHtml(node.kind + ": " + missionNodeDisplayLabel(node, floor, workspace) + ", grid cell " + node.x + ", " + node.y) + '" title="Grid cell ' + node.x + ', ' + node.y + '"><span class="mission-node-symbol">' + ({ Start: "S", Battle: "⚔", Reward: "★", Boss: "B", Quest: "?", Shop: "$", End: "⚑" } as Record<string, string>)[node.kind] + '</span><strong title="' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '">' + escapeHtml(missionNodeDisplayLabel(node, floor, workspace)) + '</strong><small>' + escapeHtml(node.kind) + ' · ' + node.x + ', ' + node.y + '</small></button>' +
       '<button type="button" class="mission-node-port mission-node-output" style="' + outputStyle + '" data-mission-port="output" data-node-id="' + escapeHtml(node.id) + '" aria-label="Drag from ' + escapeHtml(node.label) + ' to connect" title="Drag to another node’s input plug"></button></div>';

@@ -1823,7 +1823,7 @@ root.addEventListener("click", event => {
   const rect = canvas.getBoundingClientRect();
   const snap = Number(canvas.dataset.snap ?? 120);
   const x = Math.round((event.clientX - rect.left - Number(canvas.dataset.offsetX ?? 0)) / snap);
-  const y = Math.round((event.clientY - rect.top - Number(canvas.dataset.offsetY ?? 0)) / snap);
+  const y = Math.round((Number(canvas.dataset.offsetY ?? 0) - (event.clientY - rect.top)) / snap);
   handleMissionCell(x, y);
 });
 

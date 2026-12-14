@@ -94,7 +94,8 @@ test("dragging a mission node on the canvas moves it", async ({ page }, testInfo
   const node = page.locator('[data-mission-node][data-node-id="battle-1"]');
   await node.scrollIntoViewIfNeeded();
   await expect(node).toBeVisible();
-  const before = await node.getAttribute("style");
+  const select = node.locator(".mission-node-select");
+  const beforeLabel = await select.getAttribute("aria-label");
   await node.evaluate(nodeElement => {
     const canvas = document.querySelector<HTMLElement>("[data-mission-canvas]")!;
     const rect = canvas.getBoundingClientRect();
@@ -104,11 +105,12 @@ test("dragging a mission node on the canvas moves it", async ({ page }, testInfo
     const dataTransfer = new DataTransfer();
     nodeElement.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
     const clientX = rect.left + offsetX + snap + 10;
-    const clientY = rect.top + offsetY + snap + 10;
+    const clientY = rect.top + offsetY - snap + 10;
     canvas.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
     canvas.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer, clientX, clientY }));
   });
-  await expect(node).not.toHaveAttribute("style", before ?? "");
+  await expect(select).toHaveAttribute("aria-label", /grid cell 1, 1/);
+  expect(beforeLabel).toContain("grid cell 1, 0");
 });
 
 test("clicking a context leaf does not fold its group", async ({ page }, testInfo) => {
