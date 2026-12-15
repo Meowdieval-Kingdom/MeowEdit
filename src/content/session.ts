@@ -5,6 +5,8 @@ export interface LastEdited {
   section: "dialogues" | "quests" | "armies" | "missions";
   key: string;
   label: string;
+  /** Epoch ms of the last actual edit (absent for open-only recency entries). */
+  editedAt?: number;
 }
 
 export interface PendingEdit extends LastEdited {

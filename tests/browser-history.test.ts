@@ -112,7 +112,6 @@ describe("browser history routing", () => {
 
     document.querySelector<HTMLElement>('[data-action="open-content-editor"]')!.click();
     await vi.waitFor(() => expect(container.textContent).toContain("Your dashboard"));
-    container.querySelector<HTMLElement>('[data-dashboard-tab="local"]')!.click();
     expect(container.querySelector('[data-edit-local^="missions|"]')).not.toBeNull();
     expect(loadScratchWorkspace().missions[0].id).toBe("mission-1");
   }, 20000);

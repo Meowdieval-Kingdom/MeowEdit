@@ -62,11 +62,27 @@ describe("set manager and single editor", () => {
   });
 
   it("lists sets with status badges and no examples section", () => {
-    expect(container.textContent).toContain("Your content");
-    expect(container.querySelector('[data-dashboard-tab="cloud"]')).not.toBeNull();
+    expect(container.textContent).toContain("Sets");
+    expect(container.querySelector('[data-dashboard-tab="cloud"]')).toBeNull();
+    expect(container.querySelector("[data-set-row]")).not.toBeNull();
     expect(container.querySelector(".set-badge.published")).not.toBeNull();
     expect(container.querySelector(".set-badge.local")).not.toBeNull();
     expect(container.textContent).not.toContain("Import examples");
+  });
+
+  it("shows recently edited records in Jump back in with relative time", async () => {
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: makeValidDraft(), draftVersion: 1 }
+    }));
+    localStorage.setItem("meowedit.content.session.author-1", JSON.stringify({
+      help: false, savedAt: null, setId: null, lastEdited: null,
+      recent: [{ workspace: "published-set", section: "missions", key: "mission-1", label: "Mission", editedAt: Date.now() - 2 * 3600_000 }],
+      pending: [], unpublished: [], tabs: {}
+    }));
+    await mountApp(container);
+    expect(container.textContent).toContain("Jump back in");
+    expect(container.textContent).toContain("2h ago");
+    expect(container.querySelector('[data-continue-edit="published-set|missions|mission-1"]')).not.toBeNull();
   });
 
   it("explains editor publish rights on the dashboard", async () => {
@@ -154,18 +170,14 @@ describe("set manager and single editor", () => {
       pending: [], unpublished: ["published-set"]
     }));
     await mountApp(container);
-    expect(container.textContent).toContain("Continue editing");
+    expect(container.textContent).toContain("Jump back in");
     expect(container.querySelector('[data-save-pending]')).not.toBeNull();
     expect(container.querySelector('[data-discard-pending]')).not.toBeNull();
-    expect(container.textContent).toContain("Ready to publish");
+    expect(container.textContent).toContain("Unpublished changes");
     expect(container.querySelector('[data-publish-set]')).not.toBeNull();
-    expect(container.querySelector('[data-bulk-publish]')).not.toBeNull();
   });
 
-  it("handles bulk dashboard actions and the set discard dialog", async () => {
-    container.querySelector<HTMLElement>("[data-bulk-save]")!.click();
-    container.querySelector<HTMLElement>("[data-bulk-discard]")!.click();
-    container.querySelector<HTMLElement>("[data-bulk-publish]")!.click();
+  it("opens the set discard dialog from the set page", async () => {
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
     await vi.waitFor(() => expect(container.querySelector("[data-discard-all]")).not.toBeNull());
     container.querySelector<HTMLElement>("[data-discard-all]")!.click();
@@ -196,17 +208,20 @@ describe("set manager and single editor", () => {
     expect(stored["published-set"].draft.missions[0].name.default).toBe(synced.missions[0].name.default);
   });
 
-  it("switches dashboard tabs between recent, local and cloud panels", () => {
-    const cloud = container.querySelector<HTMLElement>('[data-dashboard-tab="cloud"]')!;
-    const local = container.querySelector<HTMLElement>('[data-dashboard-tab="local"]')!;
-    expect(container.querySelector<HTMLElement>('[data-dashboard-panel="cloud"]')!.hidden).toBe(true);
-    cloud.click();
-    expect(container.querySelector<HTMLElement>('[data-dashboard-panel="cloud"]')!.hidden).toBe(false);
-    expect(container.querySelector<HTMLElement>('[data-dashboard-panel="unsaved"]')!.hidden).toBe(true);
-    expect(cloud.classList.contains("is-active")).toBe(true);
-    local.click();
-    expect(container.querySelector<HTMLElement>('[data-dashboard-panel="local"]')!.hidden).toBe(false);
-    expect(container.querySelector<HTMLElement>('[data-export-set="published-set"]')).not.toBeNull();
+  it("shows sets and local drafts on one page and filters sets by search", () => {
+    expect(container.querySelector("[data-local-drafts]")).not.toBeNull();
+    expect(container.querySelector('[data-export-set="published-set"]')).not.toBeNull();
+    const search = container.querySelector<HTMLInputElement>("[data-dashboard-search]")!;
+    search.value = "fresh";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const rows = [...container.querySelectorAll<HTMLElement>("[data-set-row]")];
+    const publishedRow = rows.find(row => row.dataset.searchText?.includes("published-set"))!;
+    const freshRow = rows.find(row => row.dataset.searchText?.includes("fresh-set"))!;
+    expect(publishedRow.style.display).toBe("none");
+    expect(freshRow.style.display).not.toBe("none");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(publishedRow.style.display).not.toBe("none");
   });
 
   it("offers a Fix link for validation issues in a set", async () => {

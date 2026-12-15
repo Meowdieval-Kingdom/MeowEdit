@@ -168,6 +168,13 @@ function applyMountSelection(options: EditorMountOptions): void {
 /** Mounts the editor on its native, per-set workspace. */
 export function mountEditor(options: EditorMountOptions): void {
   const generation = ++mountGeneration;
+  // Drop any debounced persist left over from the previous mount: the new
+  // mount loads its workspace from storage, and a stale timer must not
+  // overwrite it (or the synced snapshot) mid-session.
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
   mountOptions = options;
   // Entering the editor from the dashboard or a set is a fresh navigation. Restore
   // that destination's saved preferences, but never resume a stale guided step.
@@ -365,8 +372,11 @@ function syncDraft(): void {
 /** Debounces the per-keystroke persist (full workspace save + draft conversion). */
 function schedulePersist(): void {
   if (persistTimer) clearTimeout(persistTimer);
+  const generation = mountGeneration;
   persistTimer = setTimeout(() => {
     persistTimer = null;
+    // A persist from a previous mount must never write into the current one.
+    if (generation !== mountGeneration) return;
     saveWorkspace();
     syncDraftNow();
   }, 200);

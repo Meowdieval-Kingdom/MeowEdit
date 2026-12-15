@@ -269,6 +269,9 @@ describe("set-view issue navigation", () => {
   it("stays clean when the editor is merely opened and closed", async () => {
     setBridgeFetch(async requestPath => respond(requestPath, clone()));
     await mountApp(container);
+    // Let any debounced persist from a previous test's editor fire harmlessly
+    // before this test's storage is read (generation guards drop it regardless).
+    await new Promise(resolve => setTimeout(resolve, 300));
     container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
     await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
     container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();

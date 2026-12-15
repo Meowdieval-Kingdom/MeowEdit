@@ -248,7 +248,7 @@ export function renderApp(
     actionButton("toggle-context", "☰ Context", "text-button") +
     actionButton("open-content-picker", "Browse", "text-button", ' aria-haspopup="dialog"') +
     (relatedReturnState ? actionButton("return-to-parent", "← " + escapeHtml(relatedReturnState.label), "text-button return-to-parent", ' aria-label="Return to ' + escapeHtml(relatedReturnState.parent) + '" title="Return to ' + escapeHtml(relatedReturnState.parent) + '"') : "") +
-    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor", ' title="Back — local edits stay on this device; Save to cloud uploads them"') : "") +
+    (bridgeUserId ? actionButton("open-content-editor", scratchMode ? "← Dashboard" : "← Set", "text-button open-content-editor", ' title="Back"') : "") +
     (bridgeUserId ? actionButton("save-package", scratchMode ? "Save locally" : "Save to cloud", "button button-outline",
       canSave ? "" : " disabled title=\"No changes to save yet\"") : "") +
     (scratchMode && bridgeUserId ? actionButton("assign-to-set", "Assign to set…", "button button-primary") : "") +
@@ -297,7 +297,7 @@ export function renderApp(
     '</div>' +
     '<div class="toast-region" id="toast-region" aria-live="polite"></div>' +
     '<dialog class="confirm-dialog transfer-dialog" id="transfer-dialog"><form method="dialog"><h2>Transfer content</h2>' +
-    '<p class="section-note">Import or export this workspace as JSON or ZIP. Published sets are the normal way to move content between machines.</p>' +
+    '<p class="section-note">Import or export this workspace as JSON or ZIP.</p>' +
     '<label class="field"><span class="field-label">Import JSON or ZIP</span><input id="transfer-file" type="file" accept=".json,.zip,application/json,application/zip"></label>' +
     '<div class="dialog-actions"><button value="cancel" class="button button-outline">Close</button>' +
     '<button type="button" class="button button-outline" data-action="export-active">Download JSON</button>' +

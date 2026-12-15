@@ -34,6 +34,7 @@
 .editor-shell .version-tag { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
 
 .editor-shell .role-hint { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.editor-shell .dashboard-search { max-width: 320px; margin-bottom: 10px; }
 .editor-shell .team-missions-guide { margin: 0 0 18px; padding: 14px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
 .editor-shell .team-missions-guide h2 { margin: 0 0 6px; font-size: 14px; }
 .editor-shell .team-missions-guide p, .editor-shell .team-missions-guide li { color: var(--ink-soft); font-size: 12px; line-height: 1.5; }

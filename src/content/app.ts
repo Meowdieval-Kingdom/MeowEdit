@@ -28,7 +28,7 @@ import { readStoredZip } from "../editor/zip";
 import {
   SECTIONS, SECTION_LABELS, SECTION_SINGULAR, localKey, isEmptyDraft, normalizeDraftReporting,
   normalizeDraftSettings, storage, pruneStaleDrafts, syncSession, writeSession, persistLocal, showToast,
-  RequestError, requestJson, unpublishedCount, fetchPublishedAsDraft,
+  RequestError, requestJson, fetchPublishedAsDraft,
   resetSetFromCloud, flashStatus, saveDraft, publishDraft, refreshSets
 } from "./draft-flows";
 import { diffDraftRecords, revertDraftRecord } from "./change-tracking";
@@ -87,7 +87,6 @@ export interface AppState {
   pending: PendingEdit[];
   unpublished: string[];
   tabs: Record<string, EditorTabState[]>;
-  dashboardTab: "unsaved" | "unpublished" | "local" | "cloud";
   dirty: boolean;
   baseline: ContentSetDocument | null;
   audit?: SetAudit;
@@ -269,6 +268,19 @@ function formatAuditTime(value?: string): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
+function formatRelativeTime(timestamp: number | undefined): string {
+  if (!timestamp) return "";
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + "h ago";
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days + "d ago";
+  return new Date(timestamp).toLocaleDateString();
+}
+
 function auditLine(summary?: { createdBy?: string; createdAt?: string; lastEditedBy?: string; lastEditedAt?: string; lastPublishedBy?: string; lastPublishedAt?: string; updatedAt?: string } | null): string {
   if (!summary) return "";
   const parts: string[] = [];
@@ -306,9 +318,12 @@ function scratchRecords(): Array<{ section: DetailSection; key: string; label: s
 }
 
 function recordEdited(state: AppState, entry: LastEdited): void {
-  state.lastEdited = entry;
+  // Opening a record refreshes recency order but must not fake an edit time.
+  const previous = state.recent.find(item => item.workspace === entry.workspace && item.section === entry.section && item.key === entry.key);
+  const stamped = { ...entry, editedAt: entry.editedAt ?? previous?.editedAt };
+  state.lastEdited = stamped;
   const id = (item: LastEdited) => item.workspace + "|" + item.section + "|" + item.key;
-  state.recent = [entry, ...state.recent.filter(item => id(item) !== id(entry))].slice(0, 5);
+  state.recent = [stamped, ...state.recent.filter(item => id(item) !== id(stamped))].slice(0, 5);
 }
 
 function syncEditorTabs(state: AppState, setId: string, tabs: EditorTabState[]): void {
@@ -383,7 +398,7 @@ function markRecordEdited(state: AppState, workspaceId: string, section: string,
   const draftSection = section as DetailSection;
   const label = state.recent.find(item =>
     item.workspace === workspaceId && item.section === draftSection && item.key === key)?.label ?? key;
-  const entry: PendingEdit = { setId: workspaceId, workspace: workspaceId, section: draftSection, key, label };
+  const entry: PendingEdit = { setId: workspaceId, workspace: workspaceId, section: draftSection, key, label, editedAt: Date.now() };
   // Set-record pending is derived from the draft diff (see renderBrowser); only
   // scratch entries are tracked as session pending. Recent-order still updates.
   if (workspaceId === SCRATCH_WORKSPACE) {
@@ -448,43 +463,49 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
         setId, name: record.draft.set.name.default || setId, kind: record.draft.set.kind,
         draftVersion: record.draftVersion, publishedPackageId: record.publishedPackageId
       });
+  const issueCounts = new Map<string, number>();
+  for (const [recordSetId, record] of Object.entries(records)) {
+    const count = validateContentSet(record.draft, state.capabilities).issues.length;
+    if (count) issueCounts.set(recordSetId, count);
+  }
   const setRow = (summary: SetSummary) => {
     const audit = auditLine(summary);
     const localRecord = records[summary.setId];
     const cloudNewer = !!localRecord && summary.draftVersion > localRecord.draftVersion;
-    return '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(summary.name || summary.setId) + "</strong>" +
-    (audit ? "<small>" + escapeHtml(audit) + "</small>" : "") + "</div>" +
+    const counts = localRecord
+      ? localRecord.draft.missions.length + " missions \u00b7 " + localRecord.draft.quests.length + " quests \u00b7 " +
+        localRecord.draft.armies.length + " armies \u00b7 " + localRecord.draft.dialogues.length + " dialogues"
+      : "";
+    const subline = [counts, audit].filter(Boolean).join(" \u00b7 ");
+    const issueCount = issueCounts.get(summary.setId) ?? 0;
+    const unpublished = state.unpublished.includes(summary.setId);
+    return '<div class="set-row" data-set-row data-search-text="' + escapeHtml(((summary.name || "") + " " + summary.setId).toLowerCase()) + '"><div class="set-row-main"><strong>' + escapeHtml(summary.name || summary.setId) + "</strong>" +
+    (subline ? "<small>" + escapeHtml(subline) + "</small>" : "") + "</div>" +
     '<span class="set-badge">' + (summary.kind === "data" ? "Data" : "Missions") + "</span>" +
     badge(summary) +
-    (state.unpublished.includes(summary.setId) ? '<span class="set-badge draft">Unpublished changes</span>' : "") +
+    (unpublished ? '<span class="set-badge draft">Unpublished changes</span>' : "") +
     (cloudNewer ? '<span class="set-badge draft">Cloud draft newer</span>' : "") +
+    (issueCount ? '<span class="set-badge draft" title="Validation issues \u2014 open the set to fix them">\u26a0 ' + issueCount + "</span>" : "") +
     '<button type="button" class="text-button icon-button" data-export-set="' + escapeHtml(summary.setId) +
-    '" title="Export set JSON" aria-label="Export ' + escapeHtml(summary.setId) + '">↧</button>' +
+    '" title="Export set JSON" aria-label="Export ' + escapeHtml(summary.setId) + '">\u21a7</button>' +
     (canEditSet(summary.setId)
       ? '<button type="button" class="text-button icon-button" data-rename="' + escapeHtml(summary.setId) +
-        '" title="Rename set" aria-label="Rename ' + escapeHtml(summary.setId) + '">✎</button>'
+        '" title="Rename set" aria-label="Rename ' + escapeHtml(summary.setId) + '">\u270e</button>'
       : "") +
     (canDeleteSets()
       ? '<button type="button" class="text-button icon-button danger-text" data-delete="' + escapeHtml(summary.setId) +
-        '" title="Delete set" aria-label="Delete ' + escapeHtml(summary.setId) + '">✕</button>'
+        '" title="Delete set" aria-label="Delete ' + escapeHtml(summary.setId) + '">\u2715</button>'
       : "") +
-    '<button type="button" class="button button-outline" data-open="' + escapeHtml(summary.setId) + '">Open</button></div>';
+    '<button type="button" class="button button-outline" data-open="' + escapeHtml(summary.setId) + '">Open</button>' +
+    (unpublished && canPublishForSet(summary.setId)
+      ? '<button type="button" class="button button-primary" data-publish-set="' + escapeHtml(summary.setId) + '">Publish</button>'
+      : "") +
+    "</div>";
   };
   const setRows = (list: SetSummary[]) => list.length ? list.map(setRow).join("")
     : '<div class="set-empty">No sets yet.</div>';
-  const needsAttention = state.sets.filter(summary => {
-    const record = records[summary.setId];
-    return !!record && validateContentSet(record.draft, state.capabilities).issues.length > 0;
-  });
-  const notifications = needsAttention.length
-    ? '<section class="set-group notifications"><h2>Needs attention</h2>' + needsAttention.map(summary =>
-      '<div class="set-row"><div class="set-row-main"><strong>⚠ ' + escapeHtml(summary.name || summary.setId) +
-      "</strong><small>Validation issues — open the set to fix them</small></div>" +
-      '<button type="button" class="button button-outline" data-open="' + escapeHtml(summary.setId) + '">Open</button></div>').join("") +
-      "</section>"
-    : "";
-  // Continue-editing rows are diff-derived: a record appears only when its
-  // structured content actually differs from the last synced baseline.
+  // Jump-back-in entries: unsaved diffs first (actionable), then stamped
+  // recent edits, then plain recents, then scratch pending. Capped at five.
   const derivedPending: Array<PendingEdit & { changeKind: string }> = [];
   for (const [recordSetId, record] of Object.entries(records)) {
     const baseline = record.syncedDraft ?? record.draft;
@@ -496,32 +517,46 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       });
     }
   }
-  const pending: Array<PendingEdit & { changeKind?: string }> = [
-    ...state.pending.filter(entry => entry.setId === SCRATCH_WORKSPACE).filter(recordExists),
-    ...derivedPending
-  ];
-  const unsavedRows = pending.length ? pending.map(entry =>
-    '<div class="set-row"><input type="checkbox" class="row-select" data-pending="' + escapeHtml(pendingKey(entry)) + '">' +
-    '<div class="set-row-main"><strong>' + escapeHtml(entry.label) + "</strong><small>" +
-    SECTION_LABELS[entry.section] + " · " +
-    (entry.changeKind ? entry.changeKind + " · " : "") +
-    (entry.setId === SCRATCH_WORKSPACE ? "local draft" : "set " + escapeHtml(entry.setId)) +
-    '</small></div>' +
-    (entry.setId === SCRATCH_WORKSPACE
-      ? '<button type="button" class="button button-outline" data-assign-local="' + entry.section + "|" + escapeHtml(entry.key) + '">Assign to set</button>'
+  type JumpEntry = PendingEdit & { changeKind?: string };
+  const jumpEntries: JumpEntry[] = [];
+  const jumpSeen = new Set<string>();
+  const pushJump = (entry: JumpEntry) => {
+    const id = entry.workspace + "|" + entry.section + "|" + entry.key;
+    if (jumpSeen.has(id)) return;
+    jumpSeen.add(id);
+    jumpEntries.push(entry);
+  };
+  for (const entry of derivedPending) pushJump(entry);
+  const recentStamped = state.recent
+    .filter(entry => entry.editedAt && recordExists(entry))
+    .sort((a, b) => (b.editedAt ?? 0) - (a.editedAt ?? 0));
+  for (const entry of recentStamped) pushJump({ ...entry, setId: entry.workspace });
+  for (const entry of state.recent.filter(recordExists)) pushJump({ ...entry, setId: entry.workspace });
+  for (const entry of state.pending.filter(entry => entry.setId === SCRATCH_WORKSPACE).filter(recordExists)) pushJump(entry);
+  const jumpList = jumpEntries.slice(0, 5);
+  const setNameOf = (setId: string) => sets.find(item => item.setId === setId)?.name || setId;
+  const jumpRows = jumpList.map(entry => {
+    const editedAt = entry.editedAt ?? state.recent.find(item => item.workspace === entry.workspace && item.section === entry.section && item.key === entry.key)?.editedAt;
+    const relative = formatRelativeTime(editedAt);
+    const where = entry.workspace === SCRATCH_WORKSPACE ? "Local draft" : "set " + setNameOf(entry.setId);
+    const badgeText = entry.changeKind ? "Unsaved changes"
+      : entry.workspace === SCRATCH_WORKSPACE ? "Local draft"
+      : editedAt ? "Edited" : "";
+    const deleted = entry.changeKind === "deleted";
+    const primary = deleted
+      ? '<button type="button" class="button button-outline" data-open="' + escapeHtml(entry.setId) + '">Open set</button>'
+      : '<button type="button" class="button button-outline" data-continue-edit="' +
+        escapeHtml(entry.workspace) + "|" + entry.section + "|" + escapeHtml(entry.key) + '">Open</button>';
+    const actions = entry.workspace === SCRATCH_WORKSPACE
+      ? '<button type="button" class="button button-outline" data-assign-local="' + entry.section + "|" + escapeHtml(entry.key) + '">Assign to set</button>' + primary
       : '<button type="button" class="text-button" data-save-pending="' + escapeHtml(pendingKey(entry)) + '">Save</button>' +
-        '<button type="button" class="text-button danger-text" data-discard-pending="' + escapeHtml(pendingKey(entry)) + '">Discard</button>') +
-    '<button type="button" class="button button-outline" data-continue-edit="' +
-    escapeHtml(entry.workspace) + "|" + entry.section + "|" + escapeHtml(entry.key) + '">Continue</button></div>'
-  ).join("") : '<div class="set-empty">No unsaved edits.</div>';
-  const unpublishedRows = state.unpublished.length ? state.unpublished.map(setId => {
-    const summary = sets.find(item => item.setId === setId);
-    return '<div class="set-row"><input type="checkbox" class="row-select" data-unpublished="' + escapeHtml(setId) + '">' +
-      '<div class="set-row-main"><strong>' + escapeHtml(summary?.name || setId) + "</strong><small>" +
-      unpublishedCount(setId) + " changed record(s) saved but not published</small></div>" +
-    '<button type="button" class="button button-outline" data-open="' + escapeHtml(setId) + '">Open</button>' +
-      (canPublishForSet(setId) ? '<button type="button" class="button button-primary" data-publish-set="' + escapeHtml(setId) + '">Publish</button>' : "") + '</div>';
-  }).join("") : '<div class="set-empty">Nothing waiting to publish.</div>';
+        '<button type="button" class="text-button danger-text" data-discard-pending="' + escapeHtml(pendingKey(entry)) + '">Discard</button>' + primary;
+    return '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(entry.label) + "</strong><small>" +
+      SECTION_LABELS[entry.section] + " \u00b7 " + escapeHtml(where) +
+      (entry.changeKind ? " \u00b7 " + entry.changeKind : "") +
+      (relative ? " \u00b7 " + escapeHtml(relative) : "") + "</small></div>" +
+      (badgeText ? '<span class="set-badge draft">' + badgeText + "</span>" : "") + actions + "</div>";
+  }).join("");
   const locals = scratchRecords();
   const localRows = locals.length ? locals.map(record =>
     '<div class="set-row"><div class="set-row-main"><strong>' + escapeHtml(record.label) + "</strong><small>" +
@@ -530,19 +565,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-export-local="' + record.section + "|" + escapeHtml(record.key) + '">Export</button>' +
     '<button type="button" class="text-button danger-text" data-delete-local="' + record.section + "|" + escapeHtml(record.key) + '">Delete</button>' +
     '<button type="button" class="button button-outline" data-assign-local="' + record.section + "|" + escapeHtml(record.key) + '">Assign to set</button></div>'
-  ).join("") : '<div class="set-empty">No local drafts yet. Create content below.</div>';
-  const dashboardTabs = ([["unsaved", "Continue editing"], ["unpublished", "Ready to publish"], ["local", "Local drafts"], ["cloud", "Sets"]] as const).map(([id, label]) =>
-    '<button type="button" class="button button-outline set-tab' + (state.dashboardTab === id ? " is-active" : "") +
-    '" data-dashboard-tab="' + id + '" aria-pressed="' + (state.dashboardTab === id) + '">' + label + "</button>").join("");
-  const panel = (id: AppState["dashboardTab"], content: string) =>
-    '<div class="set-list dashboard-panel" data-dashboard-panel="' + id + '"' +
-    (state.dashboardTab === id ? "" : " hidden") + ">" + content + "</div>";
-  const tabContent = panel("unsaved", unsavedRows + '<div class="guided-actions"><button type="button" class="button button-outline" data-bulk-save>Save selected</button>' +
-    '<button type="button" class="button button-outline danger-text" data-bulk-discard>Discard selected</button></div>') +
-    panel("unpublished", unpublishedRows + '<div class="guided-actions"><button type="button" class="button button-primary" data-bulk-publish>Publish selected</button></div>') +
-    panel("local", localRows + '<div class="guided-actions"><button type="button" class="button button-outline" data-import>Import JSON / ZIP</button></div>') +
-    panel("cloud", setRows(sets));
-
+  ).join("") : '<div class="set-empty">No local drafts yet.</div>';
   container.innerHTML = '<main class="editor-shell"><div class="topbar"><div class="topbar-context">' +
     '<span class="brand-mark">M</span><strong>MeowEdit</strong><span class="context-divider">/</span>' +
     '<span class="context-crumb">DASHBOARD</span></div><div class="topbar-actions">' +
@@ -550,21 +573,29 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     '<button type="button" class="text-button" data-toggle-help aria-pressed="' + state.help + '">' + (state.help ? "Hide help" : "Help") + '</button>' +
     '<button type="button" class="text-button" data-sign-out>Sign out</button></div></div>' +
     '<div class="editor-main' + (state.help ? ' help-visible' : '') + '"><div class="editor-heading"><div><h1>Your dashboard</h1>' +
-    "<p>Create content locally, assign it to a set, then save and publish from the set page. Publishing always saves first — you never have to refresh from the cloud to publish.</p>" +
+    "<p>Create content locally, assign it to a set, then save and publish from the set page.</p>" +
     (() => {
       const role = getBridgeRole();
-      if (role === "editor") return '<p class="role-hint">You can edit and publish <strong>Team Missions</strong>. Other sets are draft-only for your role — a publisher or admin publishes them.</p>';
-      if (role === "publisher") return '<p class="role-hint">You can publish every set, including Team Missions.</p>';
-      if (role === "admin") return '<p class="role-hint">Admin: full access, including publishing and deleting sets.</p>';
+      if (role === "editor") return '<p class="role-hint help-copy">You can edit and publish <strong>Team Missions</strong>. Other sets are draft-only for your role — a publisher or admin publishes them.</p>';
+      if (role === "publisher") return '<p class="role-hint help-copy">You can publish every set, including Team Missions.</p>';
+      if (role === "admin") return '<p class="role-hint help-copy">Admin: full access, including publishing and deleting sets.</p>';
       return "";
     })() + "</div>" +
     (canCreateSets() ? '<button type="button" class="button button-primary" data-new-set>+ New set</button>' : "") + '</div>' +
-    notifications +
     '<section class="set-group"><h2>Create new content</h2><div class="guided-actions">' +
     SECTIONS.map(section => '<button type="button" class="button button-outline" data-create="' + section + '">+ ' +
       SECTION_LABELS[section] + "</button>").join("") + "</div></section>" +
-    '<section class="set-group"><h2>Your content</h2><div class="guided-actions set-tabs">' + dashboardTabs + "</div>" +
-    tabContent + "</section>" +
+    (jumpList.length
+      ? '<section class="set-group"><h2>Jump back in</h2><div class="set-list">' + jumpRows + "</div></section>"
+      : "") +
+    '<section class="set-group"><h2>Sets' +
+    (issueCounts.size ? ' <span class="set-badge draft">\u26a0 ' + issueCounts.size + " need attention</span>" : "") +
+    '</h2><label class="field dashboard-search"><span class="field-label">Search sets</span>' +
+    '<input type="search" data-dashboard-search placeholder="Name or ID" aria-label="Search sets"></label>' +
+    '<div class="set-list">' + setRows(sets) +
+    '<div class="set-empty" data-set-no-results style="display:none">No sets match your search.</div></div></section>' +
+    '<section class="set-group" data-local-drafts><h2>Local drafts</h2><div class="set-list">' + localRows + "</div>" +
+    '<div class="guided-actions"><button type="button" class="button button-outline" data-import>Import JSON / ZIP</button></div></section>' +
     '<input id="dashboard-import-file" class="visually-hidden" type="file" aria-label="Import JSON or ZIP file" accept=".json,.zip,application/json,application/zip">' +
     '<p class="guided-status" data-status>' + escapeHtml(state.status) + "</p></div></main>";
   writeSession(state);
@@ -575,14 +606,17 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     syncSession(state);
     renderBrowser(container, state);
   });
-  container.querySelectorAll<HTMLElement>("[data-dashboard-tab]").forEach(button => button.addEventListener("click", () => {
-    const id = button.dataset.dashboardTab as AppState["dashboardTab"];
-    state.dashboardTab = id;
-    container.querySelectorAll<HTMLElement>("[data-dashboard-tab]").forEach(tab =>
-      tab.classList.toggle("is-active", tab === button));
-    container.querySelectorAll<HTMLElement>("[data-dashboard-panel]").forEach(panel =>
-      panel.hidden = panel.dataset.dashboardPanel !== id);
-  }));
+  container.querySelector<HTMLInputElement>("[data-dashboard-search]")?.addEventListener("input", event => {
+    const query = (event.target as HTMLInputElement).value.trim().toLowerCase();
+    let visible = 0;
+    container.querySelectorAll<HTMLElement>("[data-set-row]").forEach(row => {
+      const show = !query || (row.dataset.searchText ?? "").includes(query);
+      row.style.display = show ? "" : "none";
+      if (show) visible++;
+    });
+    const empty = container.querySelector<HTMLElement>("[data-set-no-results]");
+    if (empty) empty.style.display = visible ? "none" : "";
+  });
   const savePending = (keys: string[]) => {
     const setIds = [...new Set(keys.map(key => key.split("|")[0]).filter(id => id && id !== SCRATCH_WORKSPACE && storage()[id]))];
     if (!setIds.length) return;
@@ -603,7 +637,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
   container.querySelectorAll<HTMLElement>("[data-save-pending]").forEach(button => button.addEventListener("click", () =>
     savePending([button.dataset.savePending!])));
   container.querySelectorAll<HTMLElement>("[data-discard-pending]").forEach(button => button.addEventListener("click", () => {
-    const entry = pending.find(item => pendingKey(item) === button.dataset.discardPending);
+    const entry = jumpList.find(item => pendingKey(item) === button.dataset.discardPending);
     if (entry) discardPendingRecord(state, entry);
     renderBrowser(container, state);
   }));
@@ -620,32 +654,6 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       flashStatus(container, state);
     });
   }));
-  container.querySelector<HTMLElement>("[data-bulk-save]")?.addEventListener("click", () =>
-    savePending([...container.querySelectorAll<HTMLInputElement>("[data-pending]:checked")].map(input => input.dataset.pending!)));
-  container.querySelector<HTMLElement>("[data-bulk-discard]")?.addEventListener("click", () => {
-    const keys = [...container.querySelectorAll<HTMLInputElement>("[data-pending]:checked")].map(input => input.dataset.pending!);
-    for (const key of keys) {
-      const entry = pending.find(item => pendingKey(item) === key);
-      if (entry) discardPendingRecord(state, entry);
-    }
-    renderBrowser(container, state);
-  });
-  container.querySelector<HTMLElement>("[data-bulk-publish]")?.addEventListener("click", () => {
-    const ids = [...container.querySelectorAll<HTMLInputElement>("[data-unpublished]:checked")].map(input => input.dataset.unpublished!);
-    void (async () => {
-      for (const setId of ids) {
-        const record = storage()[setId];
-        if (!record) continue;
-        state.setId = setId;
-        state.draft = record.draft;
-        state.draftVersion = record.draftVersion;
-        state.validation = validateContentSet(state.draft, state.capabilities);
-        await publishDraft(state);
-      }
-      renderBrowser(container, state);
-      flashStatus(container, state);
-    })();
-  });
   container.querySelectorAll<HTMLElement>("[data-export-set]").forEach(button => button.addEventListener("click", () => {
     const draft = records[button.dataset.exportSet!]?.draft;
     if (draft) downloadText(button.dataset.exportSet! + ".json", JSON.stringify(draft, null, 2));
@@ -1415,7 +1423,7 @@ function changedCount(state: AppState): number {
 
 function actionButtonRefreshCloud(showNewCloudDraft = false): string {
   return '<button type="button" class="menu-item" data-refresh-cloud' +
-    ' title="Throw local edits away and reload this set from the backend. Saving or publishing merges instead of discarding.">' +
+    ' title="Discard local edits and reload this set from the backend.">' +
     "Replace local copy with cloud version…" +
     (showNewCloudDraft
       ? '<i class="refresh-dot" role="img" aria-label="New cloud draft available"' +
@@ -1558,11 +1566,10 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     }).join("") : '<div class="set-empty">No ' + section + " yet.</div>") + "</div>";
   const teamMissionsGuide = state.setId === TEAM_MISSIONS_SET_ID
     && draft.missions.length === 0 && draft.quests.length === 0 && draft.armies.length === 0 && draft.dialogues.length === 0
-    ? '<section class="team-missions-guide"><h2>Start with Team Missions</h2>' +
-      "<p>This shared set is empty. A simple start: create content in the sections below, then publish it — publishing uploads the draft first and makes it live in the game under Team Missions.</p>" +
+    ? '<section class="team-missions-guide help-copy"><h2>Start with Team Missions</h2>' +
+      "<p>This shared set is empty.</p>" +
       "<ol><li>Create a mission, quest, army, or dialogue below.</li>" +
-      "<li>Press <strong>Publish</strong> when validation is clean — it uploads the draft first, then goes live.</li>" +
-      "<li>Use <strong>Save draft</strong> mid-work to checkpoint it for the team without publishing.</li></ol></section>"
+      "<li>Press <strong>Publish</strong> when validation is clean.</li></ol></section>"
     : "";
   const validation = issues.length
     ? '<ul class="validation-issue-list">' + issues.map(issue => {
@@ -1587,28 +1594,27 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   const publishedId = state.publishedPackageId ?? summary?.publishedPackageId;
   let statusTone = "info";
   let statusPill = "New draft";
-  let statusText = "Save the draft to upload it, or publish it directly when checks pass.";
+  let statusText = "";
   if (!state.validation.valid) {
     statusTone = "danger"; statusPill = "Validation blocked";
-    statusText = "Fix the " + issues.length + " validation issue(s) below — saving and publishing are paused until then.";
+    statusText = "Fix the " + issues.length + " validation issue(s) below.";
   } else if (newCloudDraftAvailable && needsSave) {
     statusTone = "warn"; statusPill = "Cloud draft is newer";
-    statusText = "Saving or publishing will ask you to merge — your local changes are kept either way.";
+    statusText = "The cloud draft changed since you last saved.";
   } else if (needsSave) {
     statusTone = "warn"; statusPill = "Unsaved local changes";
-    statusText = "Publish saves your draft to the cloud first, then publishes it. Save draft only checkpoints it for teammates.";
   } else if (hasUnpublishedSaved) {
     statusTone = "info"; statusPill = "Saved — not published";
-    statusText = "Your draft is saved in the cloud. Publish to make it live for players.";
+    statusText = "Publish to make it live for players.";
   } else if (publishedId) {
     statusTone = "ok"; statusPill = "Published";
-    statusText = "Players receive this version. New edits will create a fresh draft.";
+    statusText = "Players receive this version.";
   }
   const publishHint = !canPublishSet
     ? "Your role can save drafts in this set, but a publisher or admin must publish it. Editors can publish Team Missions."
     : !state.validation.valid
       ? "Fix the validation issues below to enable publishing."
-      : needsSave ? "Publish saves first, then goes live." : "Goes live for players immediately.";
+      : "";
   const changedLabel = changedCount(state);
   const changeList = localChanges.length
     ? '<section class="content-validation local-changes"><h2>Local changes (' + localChanges.length + ')</h2><ul class="change-list">' +
@@ -1623,7 +1629,9 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       }).join("") + "</ul></section>"
     : "";
   const releaseBar = '<div class="release-bar"><div class="release-status">' +
-    '<span class="status-pill status-' + statusTone + '">' + escapeHtml(statusPill) + "</span><p>" + escapeHtml(statusText) + "</p></div>" +
+    '<span class="status-pill status-' + statusTone + '">' + escapeHtml(statusPill) + "</span>" +
+    (statusText ? "<p>" + escapeHtml(statusText) + "</p>" : "") +
+    '<p class="help-copy">Publish saves local changes first, then publishes. Save draft uploads without publishing.</p></div>' +
     '<div class="release-actions">' +
     '<button type="button" class="button button-outline" data-save' + (needsSave ? "" : " disabled") +
     ' title="Uploads your changes as a cloud draft for this set, without publishing">Save draft' +
@@ -1643,7 +1651,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       : "") +
     '<button type="button" class="menu-item" data-copy-diagnostics title="Copies set id, role, counts, and validation codes — no content">Copy diagnostics</button>' +
     "</div></details>" +
-    '<p class="release-hint">' + escapeHtml(publishHint) + "</p>" +
+    (publishHint ? '<p class="release-hint">' + escapeHtml(publishHint) + "</p>" : "") +
     "</div></div>";
 
   const showError = /conflict|failed|fix the validation|could not|couldn't|error/i.test(state.status);
@@ -1664,7 +1672,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       const who = getBridgeDisplayName() || getBridgeUserId();
       const parts: string[] = [];
       if (line) parts.push("<p>" + escapeHtml(line) + "</p>");
-      if (role) parts.push("<p>Signed in as " + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
+      if (role) parts.push('<p class="help-copy">Signed in as ' + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
       return parts.join("");
     })() + "</div></div>" + releaseBar + changeList +
     '<div class="guided-actions set-tabs">' + tabs + "</div>" + teamMissionsGuide + rows +
@@ -1681,7 +1689,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   writeSession(state);
 
   container.querySelector<HTMLElement>("[data-refresh-cloud]")?.addEventListener("click", () => {
-    if (!window.confirm("Replace your local copy with the cloud draft? Unsynced local edits will be discarded. (Saving or publishing normally merges instead — use this only to throw local work away.)")) return;
+    if (!window.confirm("Replace your local copy with the cloud draft? Unsynced local edits will be discarded.")) return;
     const setId = state.setId;
     void resetSetFromCloud(container, state, setId, false, renderSetView).then(ok => {
       if (!ok) {
@@ -1961,7 +1969,7 @@ export async function mountApp(container: HTMLElement): Promise<void> {
     draftVersion: 0, status: "", validation: { valid: false, issues: [] },
     help: session.help, savedAt: session.savedAt, lastEdited: session.lastEdited,
     recent: session.recent, pending: session.pending, unpublished: session.unpublished, tabs: session.tabs,
-    dashboardTab: "unsaved", dirty: false, baseline: null
+    dirty: false, baseline: null
   };
   appContainer = container;
   appState = state;
