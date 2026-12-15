@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
 import { saveDraft, publishDraft, diffDrafts, applyMergeChoices } from "../src/content/draft-flows";
 import type { AppState } from "../src/content/app";
-import { markWorkspaceDirty, markWorkspaceSynced, hasUnsyncedWorkspace } from "../src/editor/workspace-store";
+import { draftToWorkspace } from "../src/editor/convert";
+import { saveWorkspace, markWorkspaceSynced, hasUnsyncedWorkspace } from "../src/editor/workspace-store";
 import { mountApp } from "../src/content/app";
 
 const caps = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/game-capabilities.json"), "utf8"));
@@ -104,11 +105,26 @@ describe("save and publish flows", () => {
     await vi.waitFor(() => expect(container.textContent).toContain("Published pkg-1."));
   });
 
-  it("tracks unsynced local workspace edits", () => {
-    expect(hasUnsyncedWorkspace("test-set")).toBe(false);
-    markWorkspaceDirty("test-set");
-    expect(hasUnsyncedWorkspace("test-set")).toBe(true);
+  it("tracks unsynced local workspace edits by content comparison, not by persist events", () => {
+    const workspace = draftToWorkspace(valid, caps);
+    saveWorkspace("test-set", workspace);
     markWorkspaceSynced("test-set", 3);
+    expect(hasUnsyncedWorkspace("test-set")).toBe(false);
+
+    // Navigation-only persists (selection changes) are not edits.
+    const navigated = structuredClone(workspace);
+    navigated.selectedType = "quest";
+    navigated.selectedKey = navigated.quests[0]?.key ?? null;
+    navigated.activeNodeId = null;
+    saveWorkspace("test-set", navigated);
+    expect(hasUnsyncedWorkspace("test-set")).toBe(false);
+
+    // A real content change is unsynced until marked synced again.
+    const edited = structuredClone(navigated);
+    edited.missions[0].name = "Changed Mission";
+    saveWorkspace("test-set", edited);
+    expect(hasUnsyncedWorkspace("test-set")).toBe(true);
+    markWorkspaceSynced("test-set", 4);
     expect(hasUnsyncedWorkspace("test-set")).toBe(false);
   });
 

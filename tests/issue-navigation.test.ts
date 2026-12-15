@@ -3,6 +3,8 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetBridgeFetch, resetBridgeState, setBridgeFetch, setBridgeState } from "../src/bridge-context";
 import { mountApp, editorPathsForIssue } from "../src/content/app";
+import { draftToWorkspace } from "../src/editor/convert";
+import { workspaceContentSnapshot } from "../src/editor/workspace-store";
 import { reasonForIssue, validateContentSet } from "../src/content/validation";
 import type { ContentSetDocument, GameCapabilities } from "../src/content/types";
 
@@ -262,6 +264,64 @@ describe("set-view issue navigation", () => {
     // Live revalidation updates the summary + error dot without a full re-render.
     await vi.waitFor(() => expect(container.querySelector(".global-error-dot")).not.toBeNull());
     expect(container.querySelector(".validation-card")?.textContent).toContain("Starting lives");
+  });
+
+  it("stays clean when the editor is merely opened and closed", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull(), { timeout: 5000 });
+    container.querySelector<HTMLElement>('[data-action="open-content-editor"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(true);
+    expect(container.querySelector(".local-changes")).toBeNull();
+    expect(container.querySelector(".status-pill")!.textContent).not.toContain("Unsaved");
+    expect(container.querySelector<HTMLButtonElement>("[data-discard-all]")!.disabled).toBe(true);
+  });
+
+  it("does not dirty on a no-op field event in the editor", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-back-browser]")).not.toBeNull());
+    container.querySelector<HTMLElement>("[data-edit='missions:0']")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull(), { timeout: 5000 });
+    const saveButton = container.querySelector<HTMLButtonElement>('[data-action="save-package"]')!;
+    expect(saveButton.disabled).toBe(true);
+
+    const lives = container.querySelector<HTMLInputElement>('[data-bind="settings.startingLives"]')!;
+    lives.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(saveButton.disabled).toBe(true);
+
+    lives.value = "5";
+    lives.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(saveButton.disabled).toBe(false);
+  });
+
+  it("lists local changes on the set page and jumps to the changed record", async () => {
+    setBridgeFetch(async requestPath => respond(requestPath, clone()));
+    const synced = clone();
+    const edited = structuredClone(synced);
+    edited.missions[0].name.default = "Edited Mission";
+    localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
+      "published-set": { draft: edited, syncedDraft: synced, draftVersion: 1 }
+    }));
+    const syncedWorkspace = draftToWorkspace(synced, capabilities);
+    const editedWorkspace = draftToWorkspace(edited, capabilities);
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set", JSON.stringify(editedWorkspace));
+    localStorage.setItem("meowedit.workspace.v1.author-1.published-set.synced", workspaceContentSnapshot(syncedWorkspace));
+
+    await mountApp(container);
+    container.querySelector<HTMLElement>('[data-open="published-set"]')!.click();
+    await vi.waitFor(() => expect(container.querySelector(".local-changes")).not.toBeNull());
+    expect(container.querySelector(".local-changes")!.textContent).toContain("Edited Mission");
+    expect(container.querySelector<HTMLButtonElement>("[data-save]")!.disabled).toBe(false);
+
+    container.querySelector<HTMLElement>("[data-goto-change]")!.click();
+    await vi.waitFor(() => expect(container.querySelector(".app-shell")).not.toBeNull(), { timeout: 5000 });
+    expect(location.hash).toContain("missions/first-mission");
   });
 
   it("goes to the offending field from Advanced validation", async () => {

@@ -43,7 +43,7 @@ import { includeArmyUnitsInRoster } from "./roster";
 import { getBridgeActions, getBridgeUserId } from "../bridge-context";
 import type { ContentSetDocument, GameCapabilities } from "../content/types";
 import { workspaceToDraft } from "./convert";
-import { hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceDirty, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
+import { ensureWorkspaceSyncedSnapshot, hasUnsyncedWorkspace, loadScratchWorkspace, loadWorkspace, saveScratchWorkspace, saveWorkspace as persistWorkspace } from "./workspace-store";
 import { escapeHtml, guidedStepForAdvancedSection, missionGuidedSteps, renderApp, renderLivePreview, renderValidationSummary, renderArmyEntityPreview, renderArmyAbilityPreview, setContextGroupFolded, setScratchMode, setGuidedContextUnmuted, toggleGuidedStepList, type ArmyAbilityFilters, type ArmyAbilityKind, type ArmyAbilitySelections, type EditorMode, type QuestLibraryEntry } from "./view";
 import { SCRATCH_WORKSPACE } from "./workspace-store";
 
@@ -209,6 +209,7 @@ export function mountEditor(options: EditorMountOptions): void {
     ? loadWorkspace(options.setId, options.draft, options.capabilities, options.selected)
     : loadScratchWorkspace();
   applyMountSelection(options);
+  if (options.setId) ensureWorkspaceSyncedSnapshot(options.setId, workspace);
   if (!advancedScrollBound) {
     advancedScrollBound = true;
     window.addEventListener("scroll", () => {
@@ -330,11 +331,13 @@ function saveWorkspace(): void {
   if (mountOptions.setId) {
     if (!persistWorkspace(mountOptions.setId, workspace))
       showToast("Local storage is full; your workspace could not be cached locally.", "warning");
-    markWorkspaceDirty(mountOptions.setId);
   } else saveScratchWorkspace(workspace);
   persistEditorSession();
   const status = document.querySelector<HTMLElement>("#save-status");
-  if (status) status.textContent = "Saved locally · not published";
+  if (status) {
+    const dirty = mountOptions.setId ? hasUnsyncedWorkspace(mountOptions.setId) : !mountOptions.setId;
+    status.textContent = dirty ? "Saved locally · not published" : "All changes saved";
+  }
 }
 
 /** The structured conversion: at the cloud boundary and for live publish-gate revalidation. */

@@ -50,6 +50,10 @@ export function bindField(ctx: EditorContext, element: HTMLInputElement | HTMLTe
   const path = element.dataset.bind;
   const documentValue = selectedDocument(ctx);
   if (!path || !documentValue) return;
+  // A field event that leaves the workspace byte-identical is not an edit:
+  // no pending entry, no draft sync, no dirty state. (Re-selecting the same
+  // option, toggling a checkbox back, focusing a field, etc.)
+  const before = JSON.stringify(ctx.workspace);
   const value = fieldValue(element);
   const dialogue = ctx.currentDialogue();
   if (path.startsWith("locales.")) {
@@ -61,6 +65,7 @@ export function bindField(ctx: EditorContext, element: HTMLInputElement | HTMLTe
       record.locales[fieldPath] ??= {};
       if (value) record.locales[fieldPath][locale] = value;
       else delete record.locales[fieldPath][locale];
+      if (JSON.stringify(ctx.workspace) === before) return;
       ctx.saveWorkspace();
       const saveButton = ctx.root.querySelector<HTMLButtonElement>('[data-action="save-package"]');
       if (saveButton) saveButton.disabled = false;
@@ -231,6 +236,7 @@ export function bindField(ctx: EditorContext, element: HTMLInputElement | HTMLTe
     else if (quest.definition.objectiveKind === "Timer") quest.definition.objectiveKind = "Battle";
   }
   if (quest && path === "extension.killCount.targetKind" && quest.extension.killCount) quest.extension.killCount.targetId = "";
+  if (JSON.stringify(ctx.workspace) === before) return;
   const saveButton = ctx.root.querySelector<HTMLButtonElement>('[data-action="save-package"]');
   if (saveButton) saveButton.disabled = false;
   if (ctx.workspace.selectedType && ctx.workspace.selectedKey)

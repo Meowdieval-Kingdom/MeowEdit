@@ -15,6 +15,8 @@ export interface LocalRecord {
   draft: ContentSetDocument;
   draftVersion: number;
   publishedPackageId?: string;
+  /** Last cloud-synced draft: the baseline every local-change diff is measured against. */
+  syncedDraft?: ContentSetDocument;
 }
 
 export const SECTION_LABELS: Record<DetailSection, string> = {
@@ -329,7 +331,8 @@ export function persistLocal(state: AppState): void {
   records[state.setId] = {
     draft: state.draft,
     draftVersion: state.draftVersion,
-    publishedPackageId: state.publishedPackageId
+    publishedPackageId: state.publishedPackageId,
+    syncedDraft: records[state.setId]?.syncedDraft
   };
   try {
     localStorage.setItem(localKey(), JSON.stringify(records));
@@ -337,6 +340,22 @@ export function persistLocal(state: AppState): void {
   } catch {
     state.status = "Local storage is full; the draft could not be cached.";
     showToast("Local storage is full. Changes may not be saved.", "warning");
+  }
+}
+
+/** Records the current draft as the cloud-synced baseline (after a successful save/publish/load). */
+export function storeSyncedDraft(state: AppState, setId: string): void {
+  const records = storage();
+  records[setId] = {
+    draft: state.draft,
+    draftVersion: state.draftVersion,
+    publishedPackageId: state.publishedPackageId,
+    syncedDraft: structuredClone(state.draft)
+  };
+  try {
+    localStorage.setItem(localKey(), JSON.stringify(records));
+  } catch {
+    // Advisory cache; the in-memory baseline still drives this session.
   }
 }
 
@@ -476,6 +495,7 @@ export async function resetSetFromCloud(container: HTMLElement, state: AppState,
     state.dirty = false;
     state.baseline = structuredClone(draft);
     state.validation = validateContentSet(state.draft, state.capabilities);
+    storeSyncedDraft(state, setId);
     persistLocal(state);
     syncSession(state);
     renderView(container, state);
@@ -685,6 +705,7 @@ export async function saveDraft(state: AppState): Promise<string> {
       " Publish to make them live for players.";
     markWorkspaceSynced(state.setId, state.draftVersion);
     markSetSaved(state, state.setId);
+    storeSyncedDraft(state, state.setId);
     persistLocal(state);
     return state.status;
   };
@@ -801,6 +822,7 @@ export async function publishDraft(state: AppState): Promise<string> {
         ? " The editor's local copy differs from the server draft; reopen the set to compare."
         : "");
     markWorkspaceSynced(state.setId, state.draftVersion);
+    storeSyncedDraft(state, state.setId);
     persistLocal(state);
     await refreshSets(state);
     return state.status;

@@ -143,13 +143,15 @@ describe("set manager and single editor", () => {
   });
 
   it("shows unsaved and unpublished work as actionable dashboard lists", async () => {
+    const synced = makeValidDraft();
+    const edited = structuredClone(synced);
+    edited.missions[0].name.default = "Edited Mission";
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
-      "published-set": { draft: makeValidDraft(), draftVersion: 1 }
+      "published-set": { draft: edited, syncedDraft: synced, draftVersion: 1 }
     }));
     localStorage.setItem("meowedit.content.session.author-1", JSON.stringify({
       help: false, savedAt: null, setId: null, lastEdited: null, recent: [],
-      pending: [{ setId: "published-set", workspace: "published-set", section: "missions", key: "mission-1", label: "First Mission" }],
-      unpublished: ["published-set"]
+      pending: [], unpublished: ["published-set"]
     }));
     await mountApp(container);
     expect(container.textContent).toContain("Continue editing");
@@ -173,21 +175,25 @@ describe("set manager and single editor", () => {
     dialog.dispatchEvent(new Event("close"));
   });
 
-  it("discards pending edits from the dashboard", async () => {
+  it("discards pending edits from the dashboard and reverts the record", async () => {
     const validDraft = JSON.parse(readFileSync(path.resolve(process.cwd(), "contract/content/fixtures/valid-set.fixture.json"), "utf8"));
+    const synced = structuredClone(validDraft);
+    const edited = structuredClone(validDraft);
+    edited.missions[0].name.default = "Edited Mission";
     localStorage.setItem("meowedit.v2.sets.author-1", JSON.stringify({
-      "published-set": { draft: validDraft, draftVersion: 1 }
+      "published-set": { draft: edited, syncedDraft: synced, draftVersion: 1 }
     }));
     localStorage.setItem("meowedit.content.session.author-1", JSON.stringify({
-      help: false, savedAt: null, setId: null, lastEdited: null, recent: [],
-      pending: [{ setId: "published-set", workspace: "published-set", section: "missions", key: "first-mission", label: "First Mission" }],
-      unpublished: [], tabs: {}
+      help: false, savedAt: null, setId: null, lastEdited: null, recent: [], pending: [], unpublished: [], tabs: {}
     }));
     await mountApp(container);
+    expect(container.querySelector("[data-discard-pending]")).not.toBeNull();
     container.querySelector<HTMLElement>("[data-discard-pending]")!.click();
     const session = JSON.parse(localStorage.getItem("meowedit.content.session.author-1")!);
     expect(session.pending).toHaveLength(0);
     expect(container.querySelector("[data-save-pending]")).toBeNull();
+    const stored = JSON.parse(localStorage.getItem("meowedit.v2.sets.author-1")!);
+    expect(stored["published-set"].draft.missions[0].name.default).toBe(synced.missions[0].name.default);
   });
 
   it("switches dashboard tabs between recent, local and cloud panels", () => {

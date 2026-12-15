@@ -18,7 +18,7 @@ import {
   clearWorkspace, hasUnsyncedWorkspace, isWorkspace, loadScratchWorkspace, loadWorkspace, markWorkspaceSynced,
   saveScratchWorkspace, SCRATCH_WORKSPACE
 } from "../editor/workspace-store";
-import { draftToWorkspace, workspaceToDraft } from "../editor/convert";
+import { workspaceToDraft } from "../editor/convert";
 import { createMissionFloor } from "../editor/mission-domain";
 import {
   activeArmyJson, activeMissionJson, activeDialogueJson, activeQuestJson,
@@ -31,6 +31,7 @@ import {
   RequestError, requestJson, unpublishedCount, fetchPublishedAsDraft,
   resetSetFromCloud, flashStatus, saveDraft, publishDraft, refreshSets
 } from "./draft-flows";
+import { diffDraftRecords, revertDraftRecord } from "./change-tracking";
 import { reloadForStaleChunk } from "../stale-chunk";
 import type { Workspace } from "../editor/model";
 import { createKey } from "../editor/model";
@@ -365,22 +366,13 @@ function updateActiveTab(state: AppState, setId: string, section: string, key: s
 }
 
 function discardRecord(state: AppState, setId: string, section: string, key: string): void {
-  const draft = storage()[setId]?.draft;
-  if (!draft) return;
+  const record = storage()[setId];
+  if (!record) return;
   const sectionKey = section as DetailSection;
-  const workspace = loadWorkspace(setId, draft, state.capabilities);
-  const items = workspace[sectionKey] as unknown as Array<Record<string, unknown>>;
-  const index = items.findIndex(item => item.key === key || item.id === key ||
-    (item.sequence as { sequenceId?: string } | undefined)?.sequenceId === key);
-  const savedRecords = draft[sectionKey] as unknown[];
-  if (index >= 0 && savedRecords[index]) {
-    const savedWorkspace = draftToWorkspace(draft, state.capabilities);
-    items[index] = (savedWorkspace[sectionKey] as unknown[])[index] as never;
-    saveWorkspaceForSet(setId, workspace);
-  }
-  state.pending = state.pending.filter(item =>
-    !(item.setId === setId && item.section === section && item.key === key));
-  syncSession(state);
+  const items = record.draft[sectionKey] as Array<{ id?: string; sequenceId?: string }>;
+  const found = items.find(item => (item.id ?? item.sequenceId) === key);
+  const recordId = found ? (found.id ?? found.sequenceId ?? key) : key;
+  discardPendingRecord(state, { setId, workspace: setId, section: sectionKey, key: recordId, label: key });
 }
 
 function pendingKey(entry: PendingEdit): string {
@@ -392,11 +384,42 @@ function markRecordEdited(state: AppState, workspaceId: string, section: string,
   const label = state.recent.find(item =>
     item.workspace === workspaceId && item.section === draftSection && item.key === key)?.label ?? key;
   const entry: PendingEdit = { setId: workspaceId, workspace: workspaceId, section: draftSection, key, label };
-  state.pending = [...state.pending.filter(item =>
-    !(item.setId === workspaceId && item.section === section && item.key === key)), entry];
+  // Set-record pending is derived from the draft diff (see renderBrowser); only
+  // scratch entries are tracked as session pending. Recent-order still updates.
+  if (workspaceId === SCRATCH_WORKSPACE) {
+    state.pending = [...state.pending.filter(item =>
+      !(item.setId === workspaceId && item.section === section && item.key === key)), entry];
+  }
   state.recent = [entry, ...state.recent.filter(item =>
     !(item.workspace === workspaceId && item.section === section && item.key === key))].slice(0, 5);
   state.lastEdited = entry;
+  syncSession(state);
+}
+
+/** Dirty is always derived: the current draft differs from the last cloud-synced baseline. */
+function refreshDirty(state: AppState): void {
+  state.dirty = diffDraftRecords(state.baseline, state.draft).length > 0;
+}
+
+/** Actually reverts one record to its cloud-synced version (draft + workspace cache + session entry). */
+function discardPendingRecord(state: AppState, entry: PendingEdit): void {
+  const records = storage();
+  const record = records[entry.setId];
+  if (record) {
+    const baseline = record.syncedDraft ?? record.draft;
+    revertDraftRecord(record.draft, baseline, entry.section, entry.key);
+    records[entry.setId] = record;
+    try {
+      localStorage.setItem(localKey(), JSON.stringify(records));
+    } catch { /* advisory cache */ }
+    clearWorkspace(entry.setId);
+    if (state.setId === entry.setId) {
+      state.draft = record.draft;
+      state.validation = validateContentSet(state.draft, state.capabilities);
+      refreshDirty(state);
+    }
+  }
+  state.pending = state.pending.filter(item => pendingKey(item) !== pendingKey(entry));
   syncSession(state);
 }
 
@@ -460,11 +483,28 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       '<button type="button" class="button button-outline" data-open="' + escapeHtml(summary.setId) + '">Open</button></div>').join("") +
       "</section>"
     : "";
-  const pending = state.pending.filter(recordExists);
+  // Continue-editing rows are diff-derived: a record appears only when its
+  // structured content actually differs from the last synced baseline.
+  const derivedPending: Array<PendingEdit & { changeKind: string }> = [];
+  for (const [recordSetId, record] of Object.entries(records)) {
+    const baseline = record.syncedDraft ?? record.draft;
+    for (const change of diffDraftRecords(baseline, record.draft)) {
+      if (change.section === "set") continue;
+      derivedPending.push({
+        setId: recordSetId, workspace: recordSetId, section: change.section,
+        key: change.id, label: change.label, changeKind: change.kind
+      });
+    }
+  }
+  const pending: Array<PendingEdit & { changeKind?: string }> = [
+    ...state.pending.filter(entry => entry.setId === SCRATCH_WORKSPACE).filter(recordExists),
+    ...derivedPending
+  ];
   const unsavedRows = pending.length ? pending.map(entry =>
     '<div class="set-row"><input type="checkbox" class="row-select" data-pending="' + escapeHtml(pendingKey(entry)) + '">' +
     '<div class="set-row-main"><strong>' + escapeHtml(entry.label) + "</strong><small>" +
     SECTION_LABELS[entry.section] + " · " +
+    (entry.changeKind ? entry.changeKind + " · " : "") +
     (entry.setId === SCRATCH_WORKSPACE ? "local draft" : "set " + escapeHtml(entry.setId)) +
     '</small></div>' +
     (entry.setId === SCRATCH_WORKSPACE
@@ -544,8 +584,7 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
       panel.hidden = panel.dataset.dashboardPanel !== id);
   }));
   const savePending = (keys: string[]) => {
-    const entries = state.pending.filter(item => keys.includes(pendingKey(item)) && item.setId !== SCRATCH_WORKSPACE);
-    const setIds = [...new Set(entries.map(item => item.setId))];
+    const setIds = [...new Set(keys.map(key => key.split("|")[0]).filter(id => id && id !== SCRATCH_WORKSPACE && storage()[id]))];
     if (!setIds.length) return;
     void (async () => {
       for (const setId of setIds) {
@@ -564,8 +603,8 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
   container.querySelectorAll<HTMLElement>("[data-save-pending]").forEach(button => button.addEventListener("click", () =>
     savePending([button.dataset.savePending!])));
   container.querySelectorAll<HTMLElement>("[data-discard-pending]").forEach(button => button.addEventListener("click", () => {
-    state.pending = state.pending.filter(item => pendingKey(item) !== button.dataset.discardPending);
-    syncSession(state);
+    const entry = pending.find(item => pendingKey(item) === button.dataset.discardPending);
+    if (entry) discardPendingRecord(state, entry);
     renderBrowser(container, state);
   }));
   container.querySelectorAll<HTMLElement>("[data-publish-set]").forEach(button => button.addEventListener("click", () => {
@@ -585,8 +624,10 @@ function renderBrowser(container: HTMLElement, state: AppState): void {
     savePending([...container.querySelectorAll<HTMLInputElement>("[data-pending]:checked")].map(input => input.dataset.pending!)));
   container.querySelector<HTMLElement>("[data-bulk-discard]")?.addEventListener("click", () => {
     const keys = [...container.querySelectorAll<HTMLInputElement>("[data-pending]:checked")].map(input => input.dataset.pending!);
-    state.pending = state.pending.filter(item => !keys.includes(pendingKey(item)));
-    syncSession(state);
+    for (const key of keys) {
+      const entry = pending.find(item => pendingKey(item) === key);
+      if (entry) discardPendingRecord(state, entry);
+    }
     renderBrowser(container, state);
   });
   container.querySelector<HTMLElement>("[data-bulk-publish]")?.addEventListener("click", () => {
@@ -958,7 +999,7 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
       onDraftChange: () => {
         if (!scratch) {
           state.validation = validateContentSet(state.draft, state.capabilities);
-          state.dirty = true;
+          refreshDirty(state);
           persistLocal(state);
         }
       },
@@ -1290,6 +1331,7 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   const published = local?.publishedPackageId ?? summary?.publishedPackageId;
   const cloudIsNewer = cloudVersion > localVersion;
   let draft: ContentSetDocument | undefined;
+  let syncedDraft: ContentSetDocument | undefined;
   let version = localVersion;
   let repaired = false;
   if (hasLocalEdits) {
@@ -1297,6 +1339,7 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
     // cloud draft. renderSetView flags the newer draft with a refresh dot instead.
     repaired = normalizeDraftReporting(local.draft) || repaired;
     draft = local.draft;
+    syncedDraft = local.syncedDraft;
   } else if ((summary?.draftVersion ?? local?.draftVersion ?? 0) > 0 || cloudIsNewer) {
     try {
       const loaded = await requestJson<{ draftVersion: number; draft: ContentSetDocument; audit?: SetAudit }>(
@@ -1305,13 +1348,13 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
       repaired = normalizeDraftReporting(loaded.draft) || repaired;
       draft = loaded.draft;
       version = loaded.draftVersion;
-      if (cloudIsNewer) {
-        // The cloud draft is authoritative and there are no local edits to protect:
-        // replace the stale cached record before validation runs.
-        localStorage.setItem(localKey(), JSON.stringify({
-          ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published }
-        }));
-      }
+      syncedDraft = structuredClone(draft);
+      // The cloud draft is authoritative and there are no local edits to protect:
+      // replace the stale cached record (and workspace) before validation runs.
+      clearWorkspace(setId);
+      localStorage.setItem(localKey(), JSON.stringify({
+        ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published, syncedDraft }
+      }));
     } catch (error) {
       state.status = error instanceof Error
         ? "The saved draft could not be loaded: " + error.message
@@ -1324,6 +1367,7 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
     if (local?.draft) {
       repaired = normalizeDraftReporting(local.draft) || repaired;
       draft = local.draft;
+      syncedDraft = local.syncedDraft;
     }
   }
   // An empty local/cloud draft must never hide a published package that still has content.
@@ -1333,8 +1377,10 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
       if (publishedDraft && !isEmptyDraft(publishedDraft)) {
         draft = publishedDraft;
         version = summary?.draftVersion ?? version;
+        syncedDraft = structuredClone(draft);
+        clearWorkspace(setId);
         localStorage.setItem(localKey(), JSON.stringify({
-          ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published }
+          ...storage(), [setId]: { draft, draftVersion: version, publishedPackageId: published, syncedDraft }
         }));
       }
     } catch {
@@ -1354,8 +1400,8 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
   state.publishedPackageId = published;
   state.view = "set";
   state.validation = validateContentSet(draft, state.capabilities);
-  state.baseline = structuredClone(draft);
-  state.dirty = false;
+  state.baseline = structuredClone(syncedDraft ?? draft);
+  refreshDirty(state);
   if (repaired) {
     state.status = "Some fields were auto-completed for compatibility. Review this set before publishing.";
     showToast(state.status, "warning");
@@ -1364,18 +1410,7 @@ async function openSet(container: HTMLElement, state: AppState, setId: string): 
 }
 
 function changedCount(state: AppState): number {
-  const baseline = state.baseline;
-  if (!baseline) return 0;
-  let count = 0;
-  for (const section of SECTIONS) {
-    const before = baseline[section];
-    const after = state.draft[section];
-    const length = Math.max(before.length, after.length);
-    for (let index = 0; index < length; index++)
-      if (JSON.stringify(before[index]) !== JSON.stringify(after[index])) count += 1;
-  }
-  if (JSON.stringify(baseline.set) !== JSON.stringify(state.draft.set)) count += 1;
-  return count;
+  return diffDraftRecords(state.baseline, state.draft).length;
 }
 
 function actionButtonRefreshCloud(showNewCloudDraft = false): string {
@@ -1545,7 +1580,8 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     : '<p class="step-copy">No validation issues. This set is ready to publish.</p>';
 
   const pendingForSet = state.pending.some(item => item.setId === state.setId);
-  const needsSave = state.dirty || pendingForSet || hasUnsyncedWorkspace(state.setId);
+  const localChanges = diffDraftRecords(state.baseline, draft);
+  const needsSave = localChanges.length > 0 || pendingForSet || hasUnsyncedWorkspace(state.setId);
   const canPublishSet = canPublishForSet(state.setId);
   const hasUnpublishedSaved = state.unpublished.includes(state.setId);
   const publishedId = state.publishedPackageId ?? summary?.publishedPackageId;
@@ -1574,6 +1610,18 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       ? "Fix the validation issues below to enable publishing."
       : needsSave ? "Publish saves first, then goes live." : "Goes live for players immediately.";
   const changedLabel = changedCount(state);
+  const changeList = localChanges.length
+    ? '<section class="content-validation local-changes"><h2>Local changes (' + localChanges.length + ')</h2><ul class="change-list">' +
+      localChanges.map(change => {
+        const kindLabel = change.kind === "added" ? "New" : change.kind === "deleted" ? "Deleted" : "Edited";
+        const scope = change.section === "set" ? "Set" : SECTION_LABELS[change.section];
+        const openButton = change.section !== "set" && change.kind !== "deleted"
+          ? '<button type="button" class="text-button" data-goto-change="' + escapeHtml(change.section) + ":" + escapeHtml(change.id) + '">Open</button>'
+          : "";
+        return '<li><span class="set-badge draft">' + kindLabel + '</span><span class="change-label">' +
+          escapeHtml(change.label) + "</span><small>" + escapeHtml(scope) + "</small>" + openButton + "</li>";
+      }).join("") + "</ul></section>"
+    : "";
   const releaseBar = '<div class="release-bar"><div class="release-status">' +
     '<span class="status-pill status-' + statusTone + '">' + escapeHtml(statusPill) + "</span><p>" + escapeHtml(statusText) + "</p></div>" +
     '<div class="release-actions">' +
@@ -1618,7 +1666,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
       if (line) parts.push("<p>" + escapeHtml(line) + "</p>");
       if (role) parts.push("<p>Signed in as " + escapeHtml(who || role) + " (" + escapeHtml(role) + ")</p>");
       return parts.join("");
-    })() + "</div></div>" + releaseBar +
+    })() + "</div></div>" + releaseBar + changeList +
     '<div class="guided-actions set-tabs">' + tabs + "</div>" + teamMissionsGuide + rows +
     '<section class="content-validation"><h2>Validation</h2>' + validation + "</section>" +
     (showError ? '<div class="status-banner" role="alert">' + escapeHtml(state.status) + "</div>" : "") +
@@ -1674,7 +1722,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   });
   container.querySelector<HTMLElement>("[data-toggle-set-hidden]")?.addEventListener("click", () => {
     state.draft.set.hidden = state.draft.set.hidden !== true;
-    state.dirty = true;
+    refreshDirty(state);
     state.validation = validateContentSet(state.draft, state.capabilities);
     persistLocal(state);
     renderSetView(container, state);
@@ -1692,7 +1740,7 @@ function renderSetView(container: HTMLElement, state: AppState): void {
     if (!Array.isArray(target[section])) target[section] = [];
     (target[section] as unknown[]).push(record);
     if (section === "missions") state.draft.set.missionOrder.push(id);
-    state.dirty = true;
+    refreshDirty(state);
     state.validation = validateContentSet(state.draft, state.capabilities);
     persistLocal(state);
     localStorage.removeItem("meowedit.workspace.v1." + (getBridgeUserId() ?? "local") + "." + state.setId);
@@ -1708,6 +1756,16 @@ function renderSetView(container: HTMLElement, state: AppState): void {
   container.querySelectorAll<HTMLElement>("[data-edit]").forEach(button => button.addEventListener("click", () => {
     const [section, index] = button.dataset.edit!.split(":");
     void openClassicEditor(container, state, { section: section as DetailSection, index: Number(index) }, "full");
+  }));
+  container.querySelectorAll<HTMLElement>("[data-goto-change]").forEach(button => button.addEventListener("click", () => {
+    const value = button.dataset.gotoChange ?? "";
+    const separator = value.indexOf(":");
+    if (separator < 0) return;
+    const section = value.slice(0, separator) as DetailSection;
+    const recordId = value.slice(separator + 1);
+    const items = draft[section] as Array<{ id?: string; sequenceId?: string }>;
+    const index = items.findIndex(item => (item.id ?? item.sequenceId) === recordId);
+    if (index >= 0) void openClassicEditor(container, state, { section, index }, "full");
   }));
   container.querySelectorAll<HTMLElement>("[data-export-item]").forEach(button => button.addEventListener("click", () => {
     exportLocal(buttonData(button.dataset.exportItem));
@@ -1800,7 +1858,7 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
       onSave: () => saveDraft(state),
       onDraftChange: () => {
         state.validation = validateContentSet(state.draft, state.capabilities);
-        state.dirty = true;
+        refreshDirty(state);
         persistLocal(state);
       },
       onRecordEdited: (section, key) => markRecordEdited(state, state.setId, section, key),

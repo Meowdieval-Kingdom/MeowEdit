@@ -14,6 +14,7 @@ Design decisions for the editor UI/UX. The feature checklist lives in
 | [0006](0006-adr-driven-incremental-redesign.md) | ADR-driven incremental redesign in confirmed batches | Accepted |
 | [0007](0007-locales-secondary-editing.md) | Locales are a secondary editing surface; variants always round-trip | Accepted |
 | [0008](0008-one-save-publish-path-merge-on-conflict.md) | One save/publish path with merge-on-conflict | Accepted |
+| [0009](0009-diff-based-change-tracking.md) | Diff-based change tracking (dirty means differs) | Accepted |
 
 New ADRs: copy the shape of an existing ADR (Context / Decision /
 Consequences / Alternatives), number sequentially, link the matrix rows it

@@ -21,6 +21,51 @@ function metaKey(setId: string): string {
   return workspaceKey(setId) + ".meta";
 }
 
+function syncedKey(setId: string): string {
+  return workspaceKey(setId) + ".synced";
+}
+
+/**
+ * Content snapshot used for unsynced detection. Navigation state (selection,
+ * active node) and workspace-only dialogue graph placement/names are
+ * excluded: changing them persists locally but is not a cloud change.
+ */
+export function workspaceContentSnapshot(workspace: Workspace): string {
+  const clone = structuredClone(workspace) as unknown as Record<string, unknown>;
+  delete clone.selectedType;
+  delete clone.selectedKey;
+  delete clone.activeNodeId;
+  for (const dialogue of (clone.dialogues as Array<Record<string, unknown>>) ?? []) {
+    const sequence = dialogue.sequence as Record<string, unknown> | undefined;
+    for (const node of (sequence?.nodes as Array<Record<string, unknown>>) ?? []) {
+      delete node.editorPosition;
+      delete node.editorLabel;
+    }
+  }
+  return JSON.stringify(clone);
+}
+
+export function hasSyncedSnapshot(setId: string): boolean {
+  try {
+    return localStorage.getItem(syncedKey(setId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Snapshots the current workspace as the last cloud-synced content state (mount-time baseline for fresh sessions). */
+export function ensureWorkspaceSyncedSnapshot(setId: string, workspace: Workspace): void {
+  try {
+    if (localStorage.getItem(syncedKey(setId)) !== null) return;
+    const raw = localStorage.getItem(metaKey(setId));
+    const legacyDirty = raw ? (JSON.parse(raw) as { dirty?: boolean }).dirty === true : false;
+    if (legacyDirty) return;
+    localStorage.setItem(syncedKey(setId), workspaceContentSnapshot(workspace));
+  } catch {
+    // Navigation metadata is not critical.
+  }
+}
+
 export function isWorkspace(value: unknown): value is Workspace {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<Workspace>;
@@ -52,8 +97,10 @@ export function loadWorkspace(
 export function saveWorkspace(setId: string, workspace: Workspace, syncedDraftVersion?: number): boolean {
   try {
     localStorage.setItem(workspaceKey(setId), JSON.stringify(workspace));
-    if (syncedDraftVersion !== undefined)
+    if (syncedDraftVersion !== undefined) {
       localStorage.setItem(metaKey(setId), JSON.stringify({ syncedDraftVersion }));
+      localStorage.setItem(syncedKey(setId), workspaceContentSnapshot(workspace));
+    }
     return true;
   } catch {
     // The cloud save reports storage failures; keep the in-memory workspace usable.
@@ -61,10 +108,11 @@ export function saveWorkspace(setId: string, workspace: Workspace, syncedDraftVe
   }
 }
 
-/** Drops both the cached workspace and its sync metadata for a set. */
+/** Drops the cached workspace, its sync snapshot and its sync metadata for a set. */
 export function clearWorkspace(setId: string): void {
   try {
     localStorage.removeItem(workspaceKey(setId));
+    localStorage.removeItem(syncedKey(setId));
     localStorage.removeItem(metaKey(setId));
   } catch {
     // Storage failures are not critical; the cloud draft remains authoritative.
@@ -84,6 +132,11 @@ export function markWorkspaceDirty(setId: string): void {
 export function markWorkspaceSynced(setId: string, draftVersion: number): void {
   try {
     localStorage.setItem(metaKey(setId), JSON.stringify({ dirty: false, syncedDraftVersion: draftVersion }));
+    const raw = localStorage.getItem(workspaceKey(setId));
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (isWorkspace(parsed)) localStorage.setItem(syncedKey(setId), workspaceContentSnapshot(parsed));
+    }
   } catch {
     // Navigation metadata is not critical.
   }
@@ -137,9 +190,21 @@ export function saveScratchWorkspace(workspace: Workspace): void {
   }
 }
 
-/** True when the local workspace has edits that were never synced into the draft. */
+/**
+ * True when the cached workspace content differs from the last cloud-synced
+ * snapshot. Derived by comparison — navigation-only persists (selection,
+ * steps, graph layout) never count as unsynced edits. Falls back to the
+ * legacy dirty flag for sessions that predate snapshots.
+ */
 export function hasUnsyncedWorkspace(setId: string): boolean {
   try {
+    const synced = localStorage.getItem(syncedKey(setId));
+    if (synced !== null) {
+      const raw = localStorage.getItem(workspaceKey(setId));
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as unknown;
+      return isWorkspace(parsed) && workspaceContentSnapshot(parsed) !== synced;
+    }
     const raw = localStorage.getItem(metaKey(setId));
     if (!raw) return false;
     const parsed = JSON.parse(raw) as { dirty?: boolean };
