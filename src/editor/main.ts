@@ -73,6 +73,8 @@ export interface EditorMountOptions {
   initialMode?: "guided" | "full";
   onNavigation?(navigation: { step: number; mode: "guided" | "full" }): void;
   onSave(): Promise<string>;
+  /** Quests from other cloud sets this browser may not have cached (id + title only). */
+  knownSets?: Array<{ setId: string; quests: Array<{ id: string; title: string }> }>;
   onDraftChange(): void;
   onBack(): void;
   onPublish?(): Promise<string>;
@@ -403,19 +405,28 @@ function persistEditorSession(): void {
 /** Quests authored in the author's other sets, available to copy into this mission. */
 function questLibrary(): QuestLibraryEntry[] {
   const entries: QuestLibraryEntry[] = [];
+  const seen = new Set<string>();
+  const pushQuest = (setId: string, id: unknown, titleText: unknown) => {
+    const questId = typeof id === "string" ? id : "";
+    if (!questId || seen.has(setId + "|" + questId)) return;
+    seen.add(setId + "|" + questId);
+    entries.push({ setId, id: questId, title: typeof titleText === "string" && titleText ? titleText : questId });
+  };
   let records: Record<string, { draft?: ContentSetDocument }> = {};
   try {
     records = JSON.parse(localStorage.getItem("meowedit.v2.sets." + (getBridgeUserId() ?? "local")) ?? "{}");
-  } catch { return entries; }
+  } catch { /* cache unavailable */ }
   const current = mountOptions?.setId ?? SCRATCH_WORKSPACE;
   for (const [setId, record] of Object.entries(records)) {
     if (setId === current || !record?.draft) continue;
     for (const quest of record.draft.quests ?? []) {
-      const id = typeof quest.id === "string" ? quest.id : "";
-      if (!id) continue;
-      const title = (quest as { title?: { default?: string } }).title;
-      entries.push({ setId, id, title: title?.default ?? id });
+      pushQuest(setId, quest.id, (quest as { title?: { default?: string } }).title?.default);
     }
+  }
+  // Cloud-known sets this browser never cached still contribute their quests.
+  for (const summary of mountOptions?.knownSets ?? []) {
+    if (summary.setId === current) continue;
+    for (const quest of summary.quests) pushQuest(summary.setId, quest.id, quest.title);
   }
   return entries;
 }

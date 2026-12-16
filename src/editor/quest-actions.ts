@@ -1,6 +1,6 @@
 import type { EditorContext } from "./editor-context";
 import { createKey, type QuestRecord } from "./model";
-import { getBridgeUserId } from "../bridge-context";
+import { getBridgeFetch, getBridgeUserId } from "../bridge-context";
 import type { ContentSetDocument } from "../content/types";
 import { normalizeQuest } from "./import-normalizers";
 
@@ -67,8 +67,24 @@ export function onQuestAction(ctx: EditorContext, button: HTMLButtonElement, act
       }
       let records: Record<string, { draft?: ContentSetDocument }> = {};
       try { records = JSON.parse(localStorage.getItem("meowedit.v2.sets." + (getBridgeUserId() ?? "local")) ?? "{}"); } catch { /* no library */ }
-      const quest = records[setId]?.draft?.quests.find(item => item.id === questId);
-      if (!quest) { ctx.showToast("That quest is no longer available.", "warning"); return true; }
+      let quest = records[setId]?.draft?.quests.find(item => item.id === questId);
+      if (!quest) {
+        void (async () => {
+          try {
+            const fetchFn = getBridgeFetch();
+            if (!fetchFn) return;
+            const response = await fetchFn("/v1/editor/mission-sets/" + encodeURIComponent(setId));
+            const loaded = await response.json() as { draft?: ContentSetDocument };
+            const fetched = loaded.draft?.quests.find(item => item.id === questId);
+            if (!fetched) { ctx.showToast("That quest is no longer available.", "warning"); return; }
+            ctx.workspace.quests.push(normalizeQuest(fetched, createKey));
+            mission.questIds.push(questId);
+            ctx.saveWorkspace(); ctx.render();
+            ctx.showToast("Quest added from " + setId + ".");
+          } catch { ctx.showToast("That quest is no longer available.", "warning"); }
+        })();
+        return true;
+      }
       ctx.workspace.quests.push(normalizeQuest(quest, createKey));
       mission.questIds.push(questId);
       ctx.saveWorkspace(); ctx.render();

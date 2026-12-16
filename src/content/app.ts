@@ -977,6 +977,44 @@ interface EditorTarget {
   mode?: "guided" | "full";
 }
 
+/** Fetches other sets' quest index (id + title only) so the mission library works on uncached browsers. */
+async function fetchKnownSetQuests(state: AppState, currentSetId: string): Promise<Array<{ setId: string; quests: Array<{ id: string; title: string }> }>> {
+  const cached = questCacheForSets();
+  const known: Array<{ setId: string; quests: Array<{ id: string; title: string }> }> = [];
+  const wanted = state.sets.filter(summary => summary.setId !== currentSetId);
+  await Promise.allSettled(wanted.map(async summary => {
+    const fromCache = cached[summary.setId];
+    if (fromCache) {
+      known.push(summary.setId === currentSetId ? { setId: summary.setId, quests: [] } : { setId: summary.setId, quests: fromCache });
+      return;
+    }
+    try {
+      const loaded = await requestJson<{ draft: ContentSetDocument }>(
+        "/v1/editor/mission-sets/" + encodeURIComponent(summary.setId));
+      const quests = (loaded.draft.quests ?? []).map(quest => ({
+        id: quest.id, title: quest.title?.default ?? quest.id
+      }));
+      known.push({ setId: summary.setId, quests });
+    } catch {
+      // Offline or unauthorized sets simply contribute nothing; cache fallback still applies.
+    }
+  }));
+  return known;
+}
+
+function questCacheForSets(): Record<string, Array<{ id: string; title: string }>> {
+  const result: Record<string, Array<{ id: string; title: string }>> = {};
+  try {
+    const records = JSON.parse(localStorage.getItem(localKey()) ?? "{}") as Record<string, { draft?: ContentSetDocument }>;
+    for (const [setId, record] of Object.entries(records)) {
+      result[setId] = (record.draft?.quests ?? []).map(quest => ({
+        id: quest.id, title: quest.title?.default ?? quest.id
+      }));
+    }
+  } catch { /* cache unavailable */ }
+  return result;
+}
+
 async function openEditor(container: HTMLElement, state: AppState, target: EditorTarget): Promise<void> {
   const route: Extract<AppRoute, { kind: "editor" }> = {
     kind: "editor", workspace: target.workspace, section: target.section, key: target.key,
@@ -1004,6 +1042,7 @@ async function openEditor(container: HTMLElement, state: AppState, target: Edito
       initialMode: target.mode,
       onNavigation: navigation => editorNavigation(route, navigation),
       onSave: () => saveDraft(state),
+      knownSets: await fetchKnownSetQuests(state, state.setId),
       onDraftChange: () => {
         if (!scratch) {
           state.validation = validateContentSet(state.draft, state.capabilities);
@@ -1864,6 +1903,7 @@ async function openClassicEditor(container: HTMLElement, state: AppState, select
       forceMode,
       onNavigation: navigation => editorNavigation(route, navigation),
       onSave: () => saveDraft(state),
+      knownSets: await fetchKnownSetQuests(state, state.setId),
       onDraftChange: () => {
         state.validation = validateContentSet(state.draft, state.capabilities);
         refreshDirty(state);

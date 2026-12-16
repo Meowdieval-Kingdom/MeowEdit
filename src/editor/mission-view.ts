@@ -590,7 +590,7 @@ export function renderMissionEditor(
         (already ? " disabled" : ' data-action="import-set-quest" data-set-id="' + escapeHtml(entry.setId) + '" data-quest-id="' + escapeHtml(entry.id) + '"') +
         '><i>' + (already ? "✓" : "+") + '</i><span><strong>' + escapeHtml(entry.title || entry.id) + '</strong><small>' + escapeHtml(entry.setId) + '</small></span></button>';
     }).join("")
-    : '<p class="section-note help-copy">No quests in other sets yet.</p>';
+    : '<p class="section-note">No quests in other sets yet.</p>';
   const poolDisclosure = '<details class="mission-pool-panel" open><summary>Quest pool <span>' + mission.questIds.length + ' selected · ' + workspace.quests.length + ' available</span></summary>' +
     '<div class="mission-pool-actions">' + actionButton("create-mission-pool-quest", "＋ Create quest", "text-button related-create") + '</div>' +
     (workspace.quests.length ? '<div class="mission-quest-pool-list">' + poolRows + '</div>' : '<p class="section-note help-copy">Create a quest to add it to this mission.</p>') +

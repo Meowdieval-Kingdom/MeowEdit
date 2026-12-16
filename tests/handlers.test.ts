@@ -150,6 +150,51 @@ describe("quest actions", () => {
     expect(ctx.workspace.quests.some(quest => quest.definition.id === "imported-quest")).toBe(true);
     localStorage.removeItem("meowedit.v2.sets.local");
   });
+
+  it("imports a quest via cloud fetch when the set is not cached locally", async () => {
+    const ctx = fakeEditorContext();
+    const mission = ctx.workspace.missions[0];
+    const sourceQuest = {
+      schemaVersion: 2, id: "cloud-quest",
+      title: { default: "Cloud Quest", locales: {} },
+      description: { default: "", locales: {} },
+      sourceKind: "QuestGiver", sourceSlot: "-1", objectiveKind: "Fetch", targetNodeKind: "Battle",
+      speakerName: { default: "Elder", locales: {} },
+      offerText: { default: "", locales: {} }, activeText: { default: "", locales: {} },
+      acceptLabel: { default: "Accept", locales: {} }, declineLabel: { default: "Decline", locales: {} },
+      rewardKind: "Sardines", rewardAmount: 5,
+      meowEdit: {
+        schemaVersion: 2,
+        dialogueLinks: { offer: [], active: [], completion: [], failure: [] },
+        logicKind: "standard",
+        timer: {
+          decisionId: { id: "", label: { default: "", locales: {} } },
+          payOutcomeId: { id: "", label: { default: "", locales: {} } },
+          waitOutcomeId: { id: "", label: { default: "", locales: {} } },
+          counterId: { id: "", label: { default: "", locales: {} } },
+          counterTarget: 3, counterLabel: { default: "", locales: {} },
+          countEvent: "any-battle-completed", paymentResource: "sardines",
+          paymentAmount: 0, paymentCompletesImmediately: false, completionEffects: []
+        },
+        completionEffects: [],
+        fetchItems: [{ id: "letter", displayName: { default: "Letter", locales: {} }, count: 1 }],
+        battleTargets: [], killCount: null, minimumNodeDistances: []
+      }
+    };
+    const bridge = await import("../src/bridge-context");
+    bridge.setBridgeFetch(async requestPath => {
+      if (requestPath === "/v1/editor/mission-sets/cloud-set")
+        return new Response(JSON.stringify({ draft: { quests: [sourceQuest] } }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response("{}", { status: 404 });
+    });
+    try {
+      onQuestAction(ctx, fakeButton({ setId: "cloud-set", questId: "cloud-quest" }), "import-set-quest");
+      await vi.waitFor(() => expect(mission.questIds).toContain("cloud-quest"));
+      expect(ctx.workspace.quests.some(quest => quest.definition.id === "cloud-quest")).toBe(true);
+    } finally {
+      bridge.resetBridgeFetch();
+    }
+  });
 });
 
 describe("mission actions", () => {
